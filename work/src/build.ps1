@@ -1,0 +1,33 @@
+﻿param([string]$Destination = "$PSScriptRoot\bin", [switch]$Test)
+$ErrorActionPreference = 'Stop'
+$fw = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
+$compiler = Get-ChildItem "$env:ProgramFiles\dotnet\sdk\*\Roslyn\bincore\csc.dll" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if(!$compiler){throw 'Install .NET SDK 8 or newer'}
+$libs = @('mscorlib','Accessibility','System','System.Core','System.Xml','System.Drawing','System.Management','System.Windows.Forms','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework','WPF\UIAutomationTypes','WPF\UIAutomationProvider','WPF\UIAutomationClient','System.Xaml') | ForEach-Object {"/r:$fw\$_.dll"}
+New-Item -Path $Destination -ItemType Directory -Force | Out-Null
+$common=@("/resource:$PSScriptRoot\Refract.ps,Refract.ps",'/nologo','/noconfig','/nostdlib+','/platform:x64','/optimize+','/deterministic+','/langversion:latest',"/win32manifest:$PSScriptRoot\app.manifest")
+$feedFile=Join-Path $PSScriptRoot 'ReleaseFeed.txt'
+if(Test-Path -LiteralPath $feedFile){
+  $feed=(Get-Content -LiteralPath $feedFile -Raw).Trim()
+  $uri=$null
+  if(!$feed -or $feed.Length -gt 600 -or ![Uri]::TryCreate($feed,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.UserInfo){throw 'ReleaseFeed.txt must contain one public direct HTTPS manifest URL'}
+  $common+=("/resource:$feedFile,Kaplya.ReleaseFeed.txt")
+}
+$files=@('Kaplya.cs','KaplyaShortcut.cs','SystemGlass.cs','Overflow.cs','Water.cs','LocalLens.cs','TaskbarSession.cs','MusicSpectrum.cs','AutoHide.cs','PinMenus.cs','PinOrder.cs','MusicControls.cs','SettingsWide.cs','QuickGlass.cs','MediaSessionAssist.cs','GlassFolders.cs','DotIsland.cs','HardwareIsland.cs','NotificationIsland.cs','IslandDrag.cs','ConnectivityIsland.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+if ($Test) {
+  & dotnet $compiler.FullName @common @libs /target:exe /define:CHECK "/out:$Destination\Check.exe" @files "$PSScriptRoot\Check.cs"
+} else {
+  & dotnet $compiler.FullName @common @libs /target:winexe "/win32icon:$PSScriptRoot\Kaplya.ico" "/out:$Destination\Kaplya.exe" @files
+}
+if($LASTEXITCODE -ne 0){throw 'Compilation failed'}
+
+
+
+
+
+
+
+
+
+
+
