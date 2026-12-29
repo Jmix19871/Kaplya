@@ -1,2 +1,2 @@
-version=4.7.17
-url=https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.17
+version=4.7.18
+url=https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.18
