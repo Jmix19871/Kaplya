@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.17.0")]
+[assembly: AssemblyVersion("4.7.18.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -1323,16 +1323,21 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
     static bool ReleaseHttps(string s){Uri u;return Uri.TryCreate(s,UriKind.Absolute,out u)&&u.Scheme==Uri.UriSchemeHttps&&String.IsNullOrEmpty(u.UserInfo);}
     static ReleaseOffer ReadReleaseOffer(string source){
         if(!ReleaseHttps(source))throw new InvalidOperationException(Art.L("Нужен HTTPS-адрес описания релиза."));
-        var request=(System.Net.HttpWebRequest)System.Net.WebRequest.Create(source);
-        request.Timeout=6000;request.ReadWriteTimeout=6000;request.AllowAutoRedirect=false;
-        request.UserAgent="Kaplya/"+KaplyaVersion.ToString(3);request.Method="GET";
         string raw;
-        using(var response=(System.Net.HttpWebResponse)request.GetResponse()){
-            if(response.StatusCode!=System.Net.HttpStatusCode.OK||response.ContentLength>32768)throw new InvalidOperationException(Art.L("Сервер не вернул описание релиза."));
-            using(var stream=response.GetResponseStream())using(var reader=new StreamReader(stream,Encoding.UTF8)){
-                var buf=new char[1024];var text=new StringBuilder();int n;
-                while((n=reader.Read(buf,0,buf.Length))>0){if(text.Length+n>16384)throw new InvalidOperationException(Art.L("Описание релиза слишком большое."));text.Append(buf,0,n);}
-                raw=text.ToString();
+        // Limit TLS policy to this request. Keep Windows certificate and hostname checks.
+        using(var handler=new System.Net.Http.HttpClientHandler{
+            SslProtocols=System.Security.Authentication.SslProtocols.Tls12,
+            AllowAutoRedirect=false,UseCookies=false
+        })
+        using(var client=new System.Net.Http.HttpClient(handler)){
+            client.Timeout=TimeSpan.FromSeconds(10);
+            client.MaxResponseContentBufferSize=32768;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Kaplya/"+KaplyaVersion.ToString(3));
+            using(var response=client.GetAsync(source,System.Net.Http.HttpCompletionOption.ResponseContentRead).GetAwaiter().GetResult()){
+                if(response.StatusCode!=System.Net.HttpStatusCode.OK)throw new InvalidOperationException(Art.L("Сервер не вернул описание релиза."));
+                using(var stream=response.Content.ReadAsStreamAsync().GetAwaiter().GetResult())
+                using(var reader=new StreamReader(stream,Encoding.UTF8))raw=reader.ReadToEnd();
+                if(raw.Length>16384)throw new InvalidOperationException(Art.L("Описание релиза слишком большое."));
             }
         }
         string version=null,url=null;
@@ -1343,6 +1348,18 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         Version v;
         if(!Version.TryParse(version,out v)||!ReleaseHttps(url))throw new InvalidOperationException(Art.L("Некорректное описание версии."));
         return new ReleaseOffer{Version=new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision)),Url=url};
+    }
+    // Diagnostic mode uses the shipped feed only. No profile, UI or installer side effects.
+    internal static int ProbeReleaseFeed(){
+        try{
+            var source=new Prefs().UpdateFeed;
+            var offer=ReadReleaseOffer(source);
+            Console.WriteLine("Kaplya "+KaplyaVersion+" HTTP 200 "+source+" version="+offer.Version+" linkHost="+new Uri(offer.Url).Host);
+            return 0;
+        }catch(Exception e){
+            Console.Error.WriteLine(e.GetBaseException().Message);
+            return 1;
+        }
     }
     void AddUpdateCard(StackPanel parent){
         parent.Children.Add(new Border{Height=1,Background=Art.B("30FFFFFF"),Margin=new Thickness(12,8,12,7)});
@@ -1709,6 +1726,7 @@ static class Program {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)]
     static extern IntPtr FindWindow(string cls,string title);
     [STAThread] static void Main(string[] args){
+        if(args.Length==1&&args[0]=="--check-default-feed"){Environment.ExitCode=Dock.ProbeReleaseFeed();return;}
         var pref=new Prefs();
         if(!args.Contains("--glass-session")&&!args.Contains("--taskbar-session")){
             if(args.Length==0 || args.Contains("--startup") || args.Contains("--toggle") || args.Contains("--show")) KaplyaShortcut.OnLaunch();

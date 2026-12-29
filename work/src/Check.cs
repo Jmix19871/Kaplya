@@ -37,6 +37,22 @@ static class Check {
     [STAThread]static void Main(string[] args){
         if(args.Length==2&&args[0]=="--taskbar-session"){Environment.ExitCode=TaskbarSession.Watch(int.Parse(args[1]));return;}
         if(args.Length==3&&args[0]=="--glass-session"){Environment.ExitCode=GlassSession.Run(args);return;}
+        if(args.Contains("feed-test")){
+            string feed=new Prefs().UpdateFeed;
+            if(!Uri.TryCreate(feed,UriKind.Absolute,out var address)||address.Scheme!="https"||address.UserInfo.Length!=0)
+                throw new Exception("Missing embedded HTTPS feed");
+            string dir=Directory.CreateDirectory(Path.GetFullPath("feed-test-"+Guid.NewGuid().ToString("N"))).FullName;
+            string file=Path.Combine(dir,"preferences.txt");
+            foreach(string custom in new string[]{null,"https://example.org/updates.txt",""}){
+                File.WriteAllText(file,"no-autostart\n"+(custom==null?"":"update-feed="+custom+"\n"));
+                var before=new Prefs();before.UseTestFile(file);before.Read();
+                if(before.UpdateFeed!=(custom??feed)||before.LaunchAtLogin)throw new Exception("Feed migration");
+                before.Save();
+                var after=new Prefs();after.UseTestFile(file);after.Read();
+                if(after.UpdateFeed!=before.UpdateFeed||after.LaunchAtLogin)throw new Exception("Feed persistence");
+            }
+            Console.WriteLine("Default, custom and disabled feed preferences OK");return;
+        }
         if(args.Contains("running-apps-test")){
             if(!Native.ExplorerFolderClass("CabinetWClass")||!Native.ExplorerFolderClass("ExploreWClass")||Native.ExplorerFolderClass("Progman")||Native.ExplorerFolderClass("Shell_TrayWnd"))throw new Exception("Explorer window class filter");
             var method=typeof(Dock).GetMethod("DockTaskKey",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);

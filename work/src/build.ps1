@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $fw = "$env:windir\Microsoft.NET\Framework64\v4.0.30319"
 $compiler = Get-ChildItem "$env:ProgramFiles\dotnet\sdk\*\Roslyn\bincore\csc.dll" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if(!$compiler){throw 'Install .NET SDK 8 or newer'}
-$libs = @('mscorlib','Accessibility','System','System.Core','System.Xml','System.Drawing','System.Management','System.Windows.Forms','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework','WPF\UIAutomationTypes','WPF\UIAutomationProvider','WPF\UIAutomationClient','System.Xaml') | ForEach-Object {"/r:$fw\$_.dll"}
+$libs = @('mscorlib','Accessibility','System','System.Core','System.Net.Http','System.Xml','System.Drawing','System.Management','System.Windows.Forms','WPF\WindowsBase','WPF\PresentationCore','WPF\PresentationFramework','WPF\UIAutomationTypes','WPF\UIAutomationProvider','WPF\UIAutomationClient','System.Xaml') | ForEach-Object {"/r:$fw\$_.dll"}
 New-Item -Path $Destination -ItemType Directory -Force | Out-Null
 $common=@("/resource:$PSScriptRoot\Refract.ps,Refract.ps",'/nologo','/noconfig','/nostdlib+','/platform:x64','/optimize+','/deterministic+','/langversion:latest',"/win32manifest:$PSScriptRoot\app.manifest")
 $feedFile=Join-Path $PSScriptRoot 'ReleaseFeed.txt'

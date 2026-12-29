@@ -1,7 +1,7 @@
-/outputs/
+﻿/outputs/
 /work/src/bin/
 /work/setup/build-*/
-/work/src/ReleaseFeed.txt
+/work/src/ReleaseFeed.local.txt
 **/obj/
 .vs/
 .vscode/
