@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.20.0")]
+[assembly: AssemblyVersion("4.7.21.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -184,7 +184,7 @@ class Prefs {
         if(BarShortcuts.IsPackagedEntry(p))return true;
         return !string.IsNullOrEmpty(p)&&p.Length>3&&p[1]==':'&&p[2]=='\\'&&new[]{".exe",".lnk"}.Contains(Path.GetExtension(p).ToLowerInvariant())&&File.Exists(p);
     }
-    public void Read(){
+    public void Read(bool lazyIcons=false){
         try {
             var entries=File.Exists(file)?File.ReadAllLines(file):new string[0];
             bool damaged=entries.Length==0||entries.Any(s=>s.IndexOf('\0')>=0);
@@ -249,7 +249,8 @@ class Prefs {
                 if(line.StartsWith("shade=")&&int.TryParse(line.Substring(6),out i)&&i>=0&&i<=2)Shade=i;
                 if(line.StartsWith("screen=")&&int.TryParse(line.Substring(7),out i)&&i>=0)Screen=i;
                 if(line.StartsWith("pin=")&&Pins.Count<10){
-                    var saved=BarShortcuts.PinEntry(line.Substring(4));
+                    var path=line.Substring(4);
+                    var saved=lazyIcons?(Allowed(path)?new Entry(path):null):BarShortcuts.PinEntry(path);
                     if(saved!=null)Pins.Add(saved);
                 }
             }
@@ -625,12 +626,32 @@ static class Art {
         }else if(l>.39)c=Color.FromArgb(c.A,(byte)(c.R*.66),(byte)(c.G*.66),(byte)(c.B*.66));
         var brush=new SolidColorBrush(c);brush.Freeze();return brush;
     }
-    public static Color C(string s){return (Color)ColorConverter.ConvertFromString("#"+s);}
-    public static SolidColorBrush B(string s){var b=new SolidColorBrush(C(s)); b.Freeze();return b;}
+    [ThreadStatic] static Dictionary<string,SolidColorBrush> solids;
+    [ThreadStatic] static Dictionary<string,LinearGradientBrush> gradients;
+    [ThreadStatic] static ControlTemplate buttonTemplate;
+    static readonly FontFamily Symbols=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+    public static Color C(string s){
+        uint v;
+        if((s.Length==6||s.Length==8)&&uint.TryParse(s,NumberStyles.HexNumber,CultureInfo.InvariantCulture,out v))
+            return Color.FromArgb(s.Length==6?(byte)255:(byte)(v>>24),(byte)(v>>16),(byte)(v>>8),(byte)v);
+        return (Color)ColorConverter.ConvertFromString("#"+s);
+    }
+    public static SolidColorBrush B(string s){
+        if(solids==null)solids=new Dictionary<string,SolidColorBrush>();
+        SolidColorBrush b;
+        if(solids.TryGetValue(s,out b))return b;
+        b=new SolidColorBrush(C(s));b.Freeze();
+        if(solids.Count>=256)solids.Clear();
+        return solids[s]=b;
+    }
     public static LinearGradientBrush Grad(double angle,params string[] colors){
+        if(gradients==null)gradients=new Dictionary<string,LinearGradientBrush>();
+        string key=angle.ToString("R",CultureInfo.InvariantCulture)+":"+String.Join("/",colors);
+        LinearGradientBrush existing;
+        if(gradients.TryGetValue(key,out existing))return existing;
         var g=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(Math.Cos(angle*Math.PI/180),Math.Sin(angle*Math.PI/180))};
         for(int i=0;i<colors.Length;i++)g.GradientStops.Add(new GradientStop(C(colors[i]),(double)i/(colors.Length-1)));
-        g.Freeze();return g;
+        g.Freeze();if(gradients.Count>=128)gradients.Clear();return gradients[key]=g;
     }
     public static RadialGradientBrush Glow(string color,double x,double y,double rx,double ry){
         var g=new RadialGradientBrush(C(color),C("00"+color.Substring(color.Length-6)));
@@ -642,7 +663,7 @@ static class Art {
         return new TextBlock{Text=s,FontFamily=Ui,FontSize=n,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Foreground=TextB(color),VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis};
     }
     public static TextBlock Glyph(string s,double size=18,string color="F8FCFF"){
-        var t=Txt(s,size,color);t.FontFamily=new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");t.HorizontalAlignment=HorizontalAlignment.Center;return t;
+        var t=Txt(s,size,color);t.FontFamily=Symbols;t.HorizontalAlignment=HorizontalAlignment.Center;return t;
     }
     public static StackPanel Row(){return new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};}
     public static T Add<T>(this Panel parent,T child) where T:UIElement {parent.Children.Add(child);return child;}
@@ -680,8 +701,8 @@ static class Art {
         container.RenderTransformOrigin=new Point(.5,.5);container.RenderTransform=trans;
         var b=new Button{Content=outer,Cursor=Cursors.Hand,Focusable=true,ToolTip=hint,Foreground=TextB("FFFFFF")};
         AutomationProperties.SetName(b,hint);ToolTipService.SetIsEnabled(b, false);
-        var factory=new FrameworkElementFactory(typeof(ContentPresenter));
-        b.Template=new ControlTemplate(typeof(Button)){VisualTree=factory};
+        if(buttonTemplate==null)buttonTemplate=new ControlTemplate(typeof(Button)){VisualTree=new FrameworkElementFactory(typeof(ContentPresenter))};
+        b.Template=buttonTemplate;
         Action<bool,bool> change=(on,press)=>{
             var f=press?(localHover?.985:.91):(on&&zoom?1.19:1);
             Anim(scale,ScaleTransform.ScaleXProperty,f,180,motion);Anim(scale,ScaleTransform.ScaleYProperty,f,180,motion);
@@ -907,8 +928,18 @@ partial class Dock:GlassWindow {
     }
     public Dock(Prefs options):base(false,options.Shade){
         pref=options;Art.SetLanguage(pref.Language);Art.LightTheme=options.LightTheme;SetupAnimation();SetupEdgeAutoHide();SetupGlassFolders();SetupNotificationIsland();SetupHardwareIsland();SetupDotIsland();SetupIslandDragging();SetupAppPreviews();SetupConnectivityIsland();
-        SourceInitialized+=(s,e)=>{MeasureScreen();Build();};
-        Loaded+=(s,e)=>{if(!started){started=true;StartGlass();Refresh();tick.Start();Index();ReadBar();SizeFor(Surface.IsMouseOver,true);}};
+        SourceInitialized+=(s,e)=>{Build();};
+        Loaded+=(s,e)=>{
+            if(started)return;
+            started=true;SizeFor(Surface.IsMouseOver,true);
+            Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
+                if(closing)return;
+                StartGlass();Refresh();tick.Start();Index();ReadBar();
+#if !CHECK
+                ResolveSavedPins();
+#endif
+            }));
+        };
         tick.Tick+=(s,e)=>{
             if(effects.Failed){
                 effects.Finish();
@@ -927,6 +958,19 @@ partial class Dock:GlassWindow {
         Drop+=(s,e)=>{var files=e.Data.GetData(DataFormats.FileDrop) as string[];if(files!=null)Pin(files);};
         Closed+=(s,e)=>{closing=true;tick.Stop();Dismiss();EndGlass();Application.Current.Shutdown();};
         Width=420;Height=68;Left=SystemParameters.WorkArea.Left;Top=SystemParameters.WorkArea.Bottom-82;
+    }
+    // Retain pin order and object identity even if the user reorders during resolution.
+    async void ResolveSavedPins(){
+        var pending=pref.Pins.ToArray();
+        if(pending.Length==0)return;
+        var loaded=await System.Threading.Tasks.Task.Run(()=>pending.Select(p=>BarShortcuts.PinEntry(p.Path)).ToArray());
+        if(closing)return;
+        for(int i=0;i<pending.Length;i++){
+            var pin=pending[i];var data=loaded[i];
+            if(data==null||!pref.Pins.Contains(pin))continue;
+            pin.Icon=data.Icon;pin.Key=data.Key;pin.Name=data.Name;
+        }
+        Build();refreshHome?.Invoke();
     }
     bool started;
     void MeasureScreen(){
@@ -967,8 +1011,10 @@ partial class Dock:GlassWindow {
                     }catch(UnauthorizedAccessException){}catch(IOException){}
                 }
             }
-            if(!closing)Dispatcher.BeginInvoke(new Action(()=>{
-                indexed=true;catalog.AddRange(found.GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).OrderBy(x=>x.Name));
+            var sorted=found.GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).OrderBy(x=>x.Name).ToList();
+            if(!closing)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
+                if(closing)return;
+                indexed=true;catalog.AddRange(sorted);refreshHome?.Invoke();
                 if((page=="home"||page=="search")&&searchUpdate!=null)searchUpdate();
             }));
         });
@@ -1005,15 +1051,17 @@ partial class Dock:GlassWindow {
             });
         }catch(Exception){return;}finally{scanning=false;}
         if(closing||moving)return;
-        bool changed=tasks.RemoveAll(x=>!current.Any(y=>x.Handle==y.Handle&&x.Pid==y.Pid))>0,titleChanged=false;
+        var live=new Dictionary<IntPtr,int>();foreach(var item in current)live[item.Handle]=item.Pid;
+        bool changed=tasks.RemoveAll(x=>!live.ContainsKey(x.Handle)||live[x.Handle]!=x.Pid)>0,titleChanged=false;
+        var previousTasks=tasks.ToDictionary(x=>x.Handle);
         foreach(var x in current){
-            var old=tasks.FirstOrDefault(y=>y.Handle==x.Handle&&y.Pid==x.Pid);
-            if(old!=null){
+            TaskItem old;
+            if(previousTasks.TryGetValue(x.Handle,out old)){
                 if(old.Title!=x.Title){old.Title=x.Title;titleChanged=true;}
                 if(!String.Equals(old.Key,x.Key,StringComparison.OrdinalIgnoreCase)){old.Key=x.Key;changed=true;}
                 old.ClassName=x.ClassName;continue;
             }
-            tasks.Add(x);changed=true;
+            tasks.Add(x);previousTasks[x.Handle]=x;changed=true;
         }
         if(changed)Build();
         if(titleChanged){
@@ -1027,8 +1075,16 @@ partial class Dock:GlassWindow {
         if((changed||titleChanged)&&panel!=null){if(page=="overflow"&&overflow!=null)DrawOverflow();else if(page=="windows"||page=="search")searchUpdate?.Invoke();}
         if(panel!=null&&!panel.IsActive&&!dialog&&!pinMenuOpen&&!IsMouseOver&&!panel.IsMouseOver)Dismiss();
         // One indicator can belong to several HWNDs. The whole group is active if any of them is foreground.
-        foreach(var group in dots.GroupBy(x=>x.Value)){bool foreground=group.Any(d=>d.Key==active);group.Key.Width=foreground?17:5;group.Key.Background=foreground?onDot:offDot;}
+        UpdateIndicators();
         UpdateTime();
+    }
+    void UpdateIndicators(){
+        var selected=dots.ContainsKey(active)?dots[active]:null;
+        foreach(var dot in dots.Values){
+            bool foreground=dot==selected;
+            if(dot.Background==(foreground?onDot:offDot))continue;
+            dot.Width=foreground?17:5;dot.Background=foreground?onDot:offDot;
+        }
     }
     void UpdateTime(){
         var now=DateTime.Now;
@@ -1055,12 +1111,16 @@ partial class Dock:GlassWindow {
         }catch{}finally{if(link!=null&&Marshal.IsComObject(link))Marshal.ReleaseComObject(link);if(shell!=null&&Marshal.IsComObject(shell))Marshal.ReleaseComObject(shell);}
         return null;
     }
-    void Run(string path,string args=""){
+    async void Run(string path,string args=""){
         Dismiss();
         try{
             var info=new ProcessStartInfo(path,args){UseShellExecute=true};
-            string dir=AppStartingDirectory(path);
-            if(!String.IsNullOrWhiteSpace(dir)&&Directory.Exists(dir))info.WorkingDirectory=dir;
+            string dir=await System.Threading.Tasks.Task.Run(()=>{
+                var candidate=AppStartingDirectory(path);
+                return !String.IsNullOrWhiteSpace(candidate)&&Directory.Exists(candidate)?candidate:null;
+            });
+            if(closing)return;
+            if(dir!=null)info.WorkingDirectory=dir;
             Process.Start(info);
         }
         catch(Exception e){MessageBox.Show(Art.L("Не удалось открыть приложение.\n")+e.Message,"Капля");}
@@ -1069,9 +1129,9 @@ partial class Dock:GlassWindow {
         bool minimize=panel==null&&active==task.Handle&&!Native.IsIconic(task.Handle);
         Dismiss();
         if(!Native.IsWindow(task.Handle))return;
-        if(minimize){Native.ShowWindowAsync(task.Handle,6);active=IntPtr.Zero;return;}
+        if(minimize){Native.ShowWindowAsync(task.Handle,6);active=IntPtr.Zero;UpdateIndicators();return;}
         if(Native.IsIconic(task.Handle))Native.ShowWindowAsync(task.Handle,9);
-        Native.SetForegroundWindow(task.Handle);active=task.Handle;
+        Native.SetForegroundWindow(task.Handle);active=task.Handle;UpdateIndicators();
     }
 void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    public void Build(){
         if(islandDragActive){islandRebuildPending=true;return;}if(pinDragActive){pinRebuildPending=true;return;}
@@ -1272,10 +1332,10 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
             if(pick.ShowDialog(panel)==true)Pin(pick.FileNames);
         }finally{dialog=false;}
     }
-    Action searchUpdate;
+    Action searchUpdate,refreshHome;
     void Dismiss(){
         CloseAppPreview();
-        if(panel!=null){var old=panel;panel=null;page=null;remaining=null;searchUpdate=null;old.Close();Later();}
+        if(panel!=null){var old=panel;panel=null;page=null;remaining=null;searchUpdate=refreshHome=null;content=overflow=null;old.Close();Later();}
     }
     const int W=372;
     StackPanel content;
@@ -1312,7 +1372,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         else Launcher(key=="windows");
         p.PreviewKeyDown+=(s,e)=>{if(e.Key==Key.Escape)Dismiss();};
         p.Deactivated+=(s,e)=>{if(p==panel&&!dialog&&!IsMouseOver)Dispatcher.BeginInvoke(new Action(()=>{if(panel==p&&!p.IsActive&&!dialog&&!pinMenuOpen)Dismiss();}));};
-        p.Closed+=(s,e)=>{if(panel==p){panel=null;page=null;remaining=null;searchUpdate=null;Later();}};
+        p.Closed+=(s,e)=>{if(panel==p){panel=null;page=null;remaining=null;searchUpdate=refreshHome=null;content=overflow=null;Later();}};
         var revealScale=key=="settings"&&!force?PrepareWideReveal(p):null;
         p.Show();p.Activate();
         PlayWideReveal(revealScale);
@@ -1500,14 +1560,14 @@ void StartTiles(StackPanel content) {
     MenuSectionHeader(content,Art.L("Приложения"),"\uE8A9");
     var apps = content.Add(new UniformGrid { Columns = 4 });
     foreach (var e in catalog.Take(8))
-        apps.Children.Add(Tile(e.Name, e.Icon == null ? Native.FileIcon(e.Path) : e.Icon, () => Run(e.Path)));
+        apps.Children.Add(Tile(e.Name,e.Icon,()=>Run(e.Path),e));
 
     content.Add(Option(Art.L("Быстрые настройки"), "\uE713", 372, () => Open("quick")));
 }
 
-Button Tile(string name, ImageSource icon, Action click) {
+Button Tile(string name, ImageSource icon, Action click,Entry appEntry=null) {
     var stack = new StackPanel();
-    stack.Children.Add(icon == null ? (UIElement)Glyph("\uECAA", 25) : Pic(icon, 27));
+    stack.Children.Add(appEntry!=null?SearchAppIcon(appEntry,27):icon == null ? (UIElement)Glyph("\uECAA", 25) : Pic(icon, 27));
     var title = Txt(name, 11);
     title.Width = 82;
     title.TextAlignment = TextAlignment.Center;
@@ -1552,14 +1612,14 @@ void Quick()
             });
         }catch{return null;}finally{searchIconGate.Release();}
     }
-    UIElement SearchAppIcon(Entry entry){
-        if(entry.Icon!=null)return Pic(entry.Icon,24);
-        var box=new Grid{Width=25,Height=25};
+    UIElement SearchAppIcon(Entry entry,double size=24){
+        if(entry.Icon!=null)return Pic(entry.Icon,size);
+        var box=new Grid{Width=Math.Max(25,size),Height=Math.Max(25,size)};
         box.Children.Add(Glyph("\uECAA",17,"B2DFF9"));
-        FillSearchIcon(entry,box);
+        FillSearchIcon(entry,new WeakReference<Grid>(box),size);
         return box;
     }
-    async void FillSearchIcon(Entry entry,Grid box){
+    async void FillSearchIcon(Entry entry,WeakReference<Grid> target,double size){
         try{
             System.Threading.Tasks.Task<ImageSource> work;
             if(!searchIcons.TryGetValue(entry.Path,out work)){
@@ -1567,7 +1627,7 @@ void Quick()
                 work=ReadSearchIcon(entry.Path);searchIcons[entry.Path]=work;
             }
             var icon=await work;
-            if(icon!=null&&!closing){entry.Icon=icon;box.Children.Clear();box.Children.Add(Pic(icon,24));}
+            Grid box;if(icon!=null&&!closing&&target.TryGetTarget(out box)){entry.Icon=icon;box.Children.Clear();box.Children.Add(Pic(icon,size));}
         }catch{}
     }
     void Launcher(bool windows){
@@ -1585,7 +1645,10 @@ void Quick()
             actions.Add(Option(Art.L("Окна"),"\uE7C4",98,()=>Open("windows")));
             actions.Add(Option(Art.L("Настройки"),"\uE713",151,()=>Open("settings")));
         }
-            homeTiles = content.Add(new StackPanel { Width = 372 });if (page == "home") StartTiles(homeTiles);
+            homeTiles = content.Add(new StackPanel { Width = 372 });if(page=="home"){
+                refreshHome=()=>{homeTiles.Children.Clear();StartTiles(homeTiles);};
+                refreshHome();
+            }
         var scroller=new ScrollViewer{Height=windows||page=="search"?338:288,VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(0,6,0,0)};
         var scrollerFrame=content.Add(GlassFolderScroll(scroller,panel,"82E8FF"));
         scrollerFrame.SetBinding(UIElement.VisibilityProperty,new System.Windows.Data.Binding("Visibility"){Source=scroller,Mode=System.Windows.Data.BindingMode.OneWay});
@@ -1594,47 +1657,59 @@ void Quick()
         void Section(string title){items.Add(Txt(title,12,"A9C8DB",true)).Margin=new Thickness(8,6,0,5);}
         void Item(string name,UIElement icon,Action use,Action extra=null,bool pinned=false){
             if(first==null)first=use;
-            var row=items.Add(Row());
+            items.Add(MakeRow(name,icon,use,extra,pinned));
+        }
+        StackPanel MakeRow(string name,UIElement icon,Action use,Action extra,bool pinned){
+            var row=Row();
             var line=Row();line.Margin=new Thickness(8,0,0,0);
             var iconSlot=line.Add(new Grid{Width=28,Height=28});iconSlot.Add(icon);
             var title=line.Add(Txt(name,14));title.Margin=new Thickness(11,0,3,0);title.MaxWidth=extra==null?293:248;
             row.Add(Btn(line,name,extra==null?350:308,41,use,pref.Motion));
             if(extra!=null)row.Add(Btn(Glyph(pinned?"\uE77A":"\uE718",15,pinned?"99EDFF":"C8DAEC"),pinned?Art.L("Открепить"):Art.L("Закрепить"),42,41,extra,pref.Motion));
+            return row;
         }
+        // Keep the full scroll extent and keyboard order. Materialize rows near the viewport.
+        var placeholders=new List<Border>();
+        int resultTop=0;
+        Action<double> fill=offset=>{
+            int start=Math.Max(0,(int)(offset/41)-resultTop-4);
+            int end=Math.Min(placeholders.Count,(int)(offset/41)-resultTop+13);
+            for(int i=start;i<end;i++){
+                var slot=placeholders[i];
+                if(slot.Child!=null)continue;
+                var x=(Entry)slot.Tag;
+                var pin=pref.Pins.FirstOrDefault(t=>t.Path==x.Path);
+                slot.Child=MakeRow(x.Name,SearchAppIcon(x),()=>Run(x.Path),()=>{
+                    if(pin==null)Pin(new[]{x.Path});
+                    else {pref.Pins.Remove(pin);SaveRebuild();searchUpdate?.Invoke();}
+                },pin!=null);
+            }
+        };
+        scroller.ScrollChanged+=(sender,ev)=>{if(scroller.IsVisible)fill(scroller.VerticalOffset);};
         searchUpdate=()=>{
+            placeholders.Clear();
             items.Children.Clear();first=null;scroller.ScrollToTop();
             var q=input.Text.Trim();hint.Visibility=q.Length==0?Visibility.Visible:Visibility.Hidden;
             scroller.Visibility = Visibility.Visible;if (homeTiles != null) homeTiles.Visibility = q.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             bool Match(string n)=>n.IndexOf(q,StringComparison.CurrentCultureIgnoreCase)>=0;
-            if(!windows&&q.Length==0&&page!="search"){if (q.Length == 0) { scroller.Visibility = Visibility.Collapsed; return; }
-                if(pref.Pins.Count>0)Section(Art.L("Закреплённые"));
-                foreach(var pin in pref.Pins){
-                    Item(pin.Name,pin.Icon==null?(UIElement)Glyph("\uECAA"):Pic(pin.Icon,23),()=>Run(pin.Path),()=>{pref.Pins.Remove(pin);SaveRebuild();searchUpdate();},true);
-                }
-                Section(Art.L("Быстрый доступ"));
-                Item(Art.L("Все приложения"),Glyph("\uE71D",19,"88F7FF"),()=>Run(explorer,"shell:AppsFolder"));
-                Item(Art.L("Проводник"),NativeFolder(25),()=>Run(explorer));
-                Item(Art.L("Калькулятор"),Glyph("\uE8EF",19,"88F7FF"),()=>Run(Path.Combine(system,"calc.exe")));
-                Item(Art.L("Звук"),Glyph("\uE767",19,"AFE8FF"),()=>Run("ms-settings:sound"));
-                Item("Wi-Fi",Glyph("\uE701",19,"AFE8FF"),()=>Run("ms-settings:network-wifi"));
-                Item("Bluetooth",Glyph("\uE702",19,"AFE8FF"),()=>Run("ms-settings:bluetooth"));
-            }
+            if(!windows&&q.Length==0&&page!="search"){scroller.Visibility=Visibility.Collapsed;return;}
             if(windows||q.Length!=0){
                 var matches=tasks.Where(t=>Match(t.Title)).ToList();
                 if(matches.Count>0)Section(Art.L("Открытые окна"));
                 foreach(var task in matches)Item(task.Title,task.Icon==null?(UIElement)Glyph("\uE7C4"):Pic(task.Icon,23),()=>Switch(task));
             }
             if(!windows){
-                int total=0;
+                int total=0;resultTop=items.Children.Count;
                 foreach(var x in catalog.Where(t=>Match(t.Name)).OrderByDescending(t=>t.Name.StartsWith(q,StringComparison.CurrentCultureIgnoreCase)).Take(80)){
                     if(total++==0)Section(Art.L("Приложения из меню «Пуск»"));
-                    var pin=pref.Pins.FirstOrDefault(t=>t.Path==x.Path);
-                    Item(x.Name,SearchAppIcon(x),()=>Run(x.Path),()=>{if(pin==null)Pin(new[]{x.Path});else {pref.Pins.Remove(pin);SaveRebuild();searchUpdate();}},pin!=null);
+                    if(first==null)first=()=>Run(x.Path);
+                    placeholders.Add(items.Add(new Border{Height=41,Tag=x}));
                 }
+                fill(0);
             }
             if(first==null)Section(!indexed&&!windows?Art.L("Ищу ярлыки…"):windows&&q==""?Art.L("Нет открытых окон"):Art.L("Ничего не найдено"));
         };
-        input.TextChanged+=(s,e)=>searchUpdate();input.KeyDown+=(s,e)=>{if(e.Key==Key.Enter&&first!=null){e.Handled=true;first();}};
+        input.TextChanged+=(s,e)=>searchUpdate?.Invoke();input.KeyDown+=(s,e)=>{if(e.Key==Key.Enter&&first!=null){e.Handled=true;first();}};
         searchUpdate();
     }
 }
@@ -1732,10 +1807,10 @@ static class Program {
         if(args.Length==1&&args[0]=="--check-default-feed"){Environment.ExitCode=Dock.ProbeReleaseFeed();return;}
         var pref=new Prefs();
         if(!args.Contains("--glass-session")&&!args.Contains("--taskbar-session")){
-            if(args.Length==0 || args.Contains("--startup") || args.Contains("--toggle") || args.Contains("--show")) KaplyaShortcut.OnLaunch();
-            pref.Read();Art.SetLanguage(pref.Language);
+            if(!args.Contains("--startup")&&(args.Length==0||args.Contains("--toggle")||args.Contains("--show")))KaplyaShortcut.OnLaunch();
+            pref.Read(true);Art.SetLanguage(pref.Language);
         }
-        if(args.Contains("--startup")&&!pref.LaunchAtLogin)return;
+        if(args.Contains("--startup")&&!pref.LaunchAtLogin){KaplyaShortcut.OnLaunch();return;}
         if(GlassFolders.HandleCommand(args))return;
         if(args.Length==3&&args[0]=="--glass-session"){Environment.ExitCode=GlassSession.Run(args);return;}
         int parent;
@@ -1761,8 +1836,8 @@ static class Program {
             // Explorer may still be creating its taskbar at sign-in. A second
             // startup request is harmless, while the shortcut can cancel startup.
             if(args.Contains("--startup")){
-                for(int i=0;i<60&&FindWindow("Shell_TrayWnd",null)==IntPtr.Zero;i++)
-                    if(quit.WaitOne(250))return;
+                for(int i=0;i<300&&FindWindow("Shell_TrayWnd",null)==IntPtr.Zero;i++)
+                    if(quit.WaitOne(50))return;
             }
             if(TaskbarSession.Pending&&!TaskbarSession.Restore()){
                 MessageBox.Show(Art.L("Не удалось восстановить панель задач. Дождись запуска Проводника и снова открой Каплю."),"Капля");
@@ -1772,6 +1847,10 @@ static class Program {
             ExplorerTipLease.RecoverStale();
             var app=new Application{ShutdownMode=ShutdownMode.OnMainWindowClose};
             var dock=new Dock(pref);
+            if(args.Contains("--startup"))dock.ContentRendered+=(s,e)=>{
+                var repair=new Thread(KaplyaShortcut.OnLaunch){IsBackground=true};
+                repair.SetApartmentState(ApartmentState.STA);repair.Start();
+            };
             var listener=ThreadPool.RegisterWaitForSingleObject(reveal,(o,timeout)=>{
                 if(!app.Dispatcher.HasShutdownStarted)app.Dispatcher.BeginInvoke(new Action(dock.Reveal));
             },null,Timeout.Infinite,false);

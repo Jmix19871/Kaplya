@@ -88,6 +88,7 @@ partial class Dock
     void EdgeTick()
     {
         if(!started||closing||hidden||screen==null||area.Width<1||Scale<=0)return;
+        if(!pref.EdgeAutoHide&&edgeFraction==0&&IsVisible)return;
         bool busy=EdgeForegroundBusy();
         var b=screen.Bounds;
         var p=Forms.Cursor.Position;

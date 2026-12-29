@@ -77,6 +77,7 @@ static class Check {
         if(args.Length==2&&args[0]=="update-test"){
             try{TestRelease(args[1]);}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
         }
+        if(args.Contains("spectrum-test")){MusicSpectrumSource.CheckSilence();return;}
         if(args.Contains("feed-test")){
             string feed=new Prefs().UpdateFeed;
             if(!Uri.TryCreate(feed,UriKind.Absolute,out var address)||address.Scheme!="https"||address.UserInfo.Length!=0)
@@ -566,10 +567,12 @@ static class Check {
         if(args.Contains("en"))prefs.Language="en";
         if(args.Contains("light"))prefs.LightTheme=true;
         var d=new Dock(prefs);
-        if(args.Contains("apps")||args.Contains("drag")||args.Contains("player-test")){
+        if(args.Contains("switch-test")||args.Contains("search-scroll")||args.Contains("apps")||args.Contains("drag")||args.Contains("player-test")){
             d.Loaded+=async (sender,e)=>{
                 try{
-                    if(args.Contains("drag"))await d.CheckDrag();
+                    if(args.Contains("switch-test"))await d.CheckWindowSwitch();
+                    else if(args.Contains("search-scroll"))await d.CheckSearchScroll();
+                    else if(args.Contains("drag"))await d.CheckDrag();
                     else if(args.Contains("player-test"))await d.CheckPlayer();
                     else await d.CheckApps();
                 }
@@ -989,6 +992,40 @@ partial class Dock {
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
 
+    internal async System.Threading.Tasks.Task CheckWindowSwitch(){
+        var target=new Window{Width=240,Height=130,Title="Kaplya switch test"};
+        target.Show();
+        try{
+            var hwnd=new System.Windows.Interop.WindowInteropHelper(target).Handle;
+            var task=new TaskItem{Handle=hwnd};
+            active=hwnd;Switch(task);
+            await System.Threading.Tasks.Task.Delay(400);
+            if(!Native.IsIconic(hwnd))throw new Exception("Minimize failed");
+            Switch(task);
+            await System.Threading.Tasks.Task.Delay(400);
+            if(Native.IsIconic(hwnd)||Native.GetForegroundWindow()!=hwnd)throw new Exception("Restore failed");
+            Console.WriteLine("Minimize and restore OK");
+        }finally{target.Close();}
+    }
+    internal async System.Threading.Tasks.Task CheckSearchScroll(){
+        await System.Threading.Tasks.Task.Delay(1600);
+        catalog.Clear();
+        for(int i=0;i<100;i++)catalog.Add(new Entry("row"+i+".exe"){Name="row"+i,Icon=Native.FileIcon(typeof(Check).Assembly.Location)});
+        Open("search");
+        var query=Check.Desc<TextBox>(panel).First();
+        var scroll=Check.Desc<ScrollViewer>(panel).First(x=>x.Height==338);
+        Func<string,bool> shown=name=>Check.Desc<Button>(panel).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)==name);
+        await System.Threading.Tasks.Task.Delay(180);
+        if(!shown("row0")||shown("row79"))throw new Exception("Initial search range");
+        scroll.ScrollToEnd();
+        await System.Threading.Tasks.Task.Delay(250);
+        if(!shown("row79")||shown("row80"))throw new Exception("Last search range");
+        query.Text="row31";
+        await System.Threading.Tasks.Task.Delay(200);
+        if(!shown("row31")||shown("row79")||scroll.VerticalOffset>0)throw new Exception("Stale search results");
+        Console.WriteLine("search-scroll OK");
+        Dismiss();
+    }
     internal async System.Threading.Tasks.Task CheckDrag(){
         pref.Top=true;pref.AutoSize=false;
         Build();

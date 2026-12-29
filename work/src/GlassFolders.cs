@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -504,9 +504,10 @@ internal static class FolderPlacement
             timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(16)};
             timer.Tick+=(s,e)=>{
                 try{
-                    var point=Forms.Cursor.Position;
                     bool down=(GetAsyncKeyState(2)&0x8000)!=0;
-                    if(down&&!rightWasDown&&GlassFolders.IsDesktopPoint(point)){
+                    if(!down||rightWasDown){rightWasDown=down;return;}
+                    var point=Forms.Cursor.Position;
+                    if(GlassFolders.IsDesktopPoint(point)){
                         memory.Write(0,0L);memory.Write(8,point.X);memory.Write(12,point.Y);
                         memory.Write(0,DateTime.UtcNow.Ticks);
                     }

@@ -26,6 +26,8 @@ partial class Dock {
     Point islandDown;
     bool islandDragActive,islandRebuildPending;
     double islandGrab,islandBodyX,islandBodyY;
+    int renderedSlot;
+    TranslateTransform ghostMotion;
     Canvas islandOverlay;Border islandGhost,islandSlot;
     Geometry restoreIslandClip;
     readonly Dictionary<System.Windows.Shapes.Path,Visibility> hiddenIslandRims=new Dictionary<System.Windows.Shapes.Path,Visibility>();
@@ -132,6 +134,8 @@ partial class Dock {
             islandOverlay=new Canvas{IsHitTestVisible=false,HorizontalAlignment=HorizontalAlignment.Stretch,VerticalAlignment=VerticalAlignment.Stretch};
             islandSlot=new Border{Width=g.Width+5,Height=h-2,CornerRadius=new CornerRadius(h*.5),Background=Art.B("1BACEFFF"),BorderBrush=Art.Grad(45,"9CD9FFFF","438CCFFF","96CCF2FF"),BorderThickness=new Thickness(1.5)};
             islandGhost=new Border{Width=g.Width+8,Height=h+4,CornerRadius=new CornerRadius((h+4)*.5),Background=Art.Grad(70,"BC275988","B030447B","D878A6C8"),BorderBrush=Art.Grad(90,"F0FFFFFF","5FC8E8FF","C7ADE2FF"),BorderThickness=new Thickness(1.5),Effect=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=9,ShadowDepth=3,Color=Colors.Black,Opacity=.6},Child=new Image{Source=crop,Stretch=Stretch.Fill},Padding=new Thickness(3,1,3,1)};
+            renderedSlot=-1;
+            islandGhost.RenderTransform=ghostMotion=new TranslateTransform(0,Math.Max(0,islandBodyY-5));
             islandOverlay.Children.Add(islandSlot);islandOverlay.Children.Add(islandGhost);Body.Children.Add(islandOverlay);
             foreach(var group in currentIslands)foreach(var el in group.Items){
                 var slide=new TranslateTransform();var original=el.RenderTransform;var tr=new TransformGroup();
@@ -148,16 +152,22 @@ partial class Dock {
         var dragged=currentIslands[dragIsland];
         double left=Math.Max(currentIslands[0].Left,Math.Min(currentIslands[currentIslands.Count-1].Right-dragged.Width,p.X-islandGrab));
         double center=left+dragged.Width*.5;
-        int dest=currentIslands.Where((g,i)=>i!=dragIsland).Count(g=>center>(g.Left+g.Right)*.5);
-        dest=Math.Max(0,Math.Min(currentIslands.Count-1,dest));
+        ghostMotion.X=islandBodyX+left-4;
+        int dest=0;
+        for(int i=0;i<currentIslands.Count;i++){
+            var item=currentIslands[i];
+            if(i!=dragIsland&&center>(item.Left+item.Right)*.5)dest++;
+        }
+        if(renderedSlot==dest)return;
+        renderedSlot=dest;
         double step=dragged.Width+13;
-        foreach(var group in currentIslands.Select((g,i)=>new{g,i})){
-            double offset=dest>dragIsland&&group.i>dragIsland&&group.i<=dest?-step:dest<dragIsland&&group.i>=dest&&group.i<dragIsland?step:0;
-            foreach(var el in group.g.Items){IslandShift shift;if(islandShift.TryGetValue(el,out shift)&&Math.Abs(shift.Goal-offset)>.1){shift.Goal=offset;Art.Anim(shift.Shift,TranslateTransform.XProperty,offset,170,pref.Motion);}}
+        for(int pos=0;pos<currentIslands.Count;pos++){
+            double offset=dest>dragIsland&&pos>dragIsland&&pos<=dest?-step:dest<dragIsland&&pos>=dest&&pos<dragIsland?step:0;
+            foreach(var el in currentIslands[pos].Items){IslandShift shift;if(islandShift.TryGetValue(el,out shift)&&Math.Abs(shift.Goal-offset)>.1){shift.Goal=offset;Art.Anim(shift.Shift,TranslateTransform.XProperty,offset,170,pref.Motion);}}
         }
         double slot=dest>dragIsland?currentIslands[dest].Right-dragged.Width:currentIslands[dest].Left;
         Canvas.SetLeft(islandSlot,islandBodyX+slot-2);Canvas.SetTop(islandSlot,islandBodyY);
-        Canvas.SetLeft(islandGhost,islandBodyX+left-4);Canvas.SetTop(islandGhost,Math.Max(0,islandBodyY-5));
+
         dropIsland=dest;
     }
     void FinishIslandDrag(bool commit){

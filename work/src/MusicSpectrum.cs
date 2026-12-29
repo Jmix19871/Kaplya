@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -33,15 +33,23 @@ internal sealed class MusicSpectrumView : FrameworkElement
         singleClick.Tick+=(s,e)=>{singleClick.Stop();var action=VolumeRequested;if(action!=null)action();};
         timer=new DispatcherTimer(DispatcherPriority.Render,Dispatcher);
         timer.Interval=TimeSpan.FromMilliseconds(33);
+        string lastStatus=null;
         timer.Tick+=(s,e)=> {
+            bool changed=false;
             double[] bands=source.Bands;
             for(int i=0;i<displayed.Length;i++){
                 double target=bands[i];
+                if(displayed[i]==target)continue;
+                changed=true;
+                if(Math.Abs(target-displayed[i])<.000001){displayed[i]=target;continue;}
                 displayed[i]+=(target-displayed[i])*(target>displayed[i]?.65:.17);
             }
-            string tip=Art.L("Спектр системного звука • предыдущий / пауза / следующий\n")+source.Status;
-            if(!Object.Equals(ToolTip,tip))ToolTip=tip;
-            InvalidateVisual();
+            var status=source.Status;
+            if(lastStatus!=status){
+                lastStatus=status;
+                ToolTip=Art.L("Спектр системного звука • предыдущий / пауза / следующий\n")+status;
+            }
+            if(changed)InvalidateVisual();
         };
         Loaded+=(s,e)=>{if(!attached){attached=true;source.Acquire();timer.Start();}};
         Unloaded+=(s,e)=>{if(attached){attached=false;timer.Stop();singleClick.Stop();source.Release();}};
@@ -121,15 +129,34 @@ internal sealed class MusicSpectrumSource
     public MusicSpectrumSource(){for(int i=0;i<N;i++)window[i]=.5-.5*Math.Cos(2*Math.PI*i/(N-1));}
     public double[] Bands { get { return Volatile.Read(ref bands); } }
     public void Acquire(){
-        lock(gate){users++;if(worker==null){worker=new Thread(Worker){IsBackground=true,Name="Kaplya spectrum"};worker.SetApartmentState(ApartmentState.MTA);worker.Start();}}
+        lock(gate){users++;Monitor.Pulse(gate);if(worker==null){worker=new Thread(Worker){IsBackground=true,Name="Kaplya spectrum"};worker.SetApartmentState(ApartmentState.MTA);worker.Start();}}
     }
     public void Release(){lock(gate){if(users>0)users--;}}
     bool Active {get{lock(gate)return users>0;}}
-    void Clear(){Volatile.Write(ref bands,new double[Count]);Array.Clear(ring,0,N);position=filled=0;}
-    void Add(double v){ring[position]=Double.IsNaN(v)||Double.IsInfinity(v)?0:v;position=(position+1)%N;if(filled<N)filled++;}
+    readonly double[] silence=new double[Count];
+    int silentSamples;
+    void Clear(){Volatile.Write(ref bands,silence);Array.Clear(ring,0,N);position=filled=silentSamples=0;}
+    void Add(double v){
+        if(Double.IsNaN(v)||Double.IsInfinity(v))v=0;
+        silentSamples=v==0?Math.Min(N,silentSamples+1):0;
+        ring[position]=v;position=(position+1)%N;if(filled<N)filled++;
+    }
+#if CHECK
+    public static void CheckSilence(){
+        var s=new MusicSpectrumSource();
+        for(int pass=0;pass<4;pass++){
+            for(int i=0;i<N;i++)s.Add(pass%2==0?0:Math.Sin(2*Math.PI*880*i/48000));
+            s.Analyze(48000);
+            if((pass%2==0)!=(s.Bands==s.silence)|| (pass%2!=0&&Array.TrueForAll(s.Bands,v=>v==0)))
+                throw new Exception("Spectrum transition");
+        }
+        Console.WriteLine("Spectrum silence/signal transitions OK");
+    }
+#endif
     void Analyze(int rate)
     {
         if(filled<N)return;
+        if(silentSamples==N){Volatile.Write(ref bands,silence);return;}
         for(int i=0;i<N;i++){re[i]=ring[(position+i)%N]*window[i];im[i]=0;}
         for(int i=1,j=0;i<N;i++){
             int bit=N>>1;for(; (j&bit)!=0;bit>>=1)j^=bit;j^=bit;
@@ -162,7 +189,7 @@ internal sealed class MusicSpectrumSource
     void Worker()
     {
         while(true){
-            if(!Active){Thread.Sleep(250);continue;}
+            lock(gate){while(users==0)Monitor.Wait(gate);}
             try{Capture();}catch(Exception ex){status=Art.L("Ошибка WASAPI: ")+ex.Message;Debug.WriteLine("Kaplya audio: "+ex.Message);}
             Clear();
             Thread.Sleep(350);

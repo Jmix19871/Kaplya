@@ -271,7 +271,7 @@ void ApplyIslandLayout(){
  #endif
  }finally{readingBar=false;}
  if(!closing&&page=="overflow"&&panel!=null)DrawOverflow();
- if(page=="home"&&panel!=null)Open("home",true);
+ if(page=="home"&&panel!=null)refreshHome?.Invoke();
 }
     StackPanel overflow;
     void DrawOverflow(){
