@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.19.0")]
+[assembly: AssemblyVersion("4.7.20.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -551,8 +551,8 @@ static class Art {
         ["Не удалось проверить: "]="Check failed: ",
         ["Обновить"]="Update",
         ["Источник обновлений"]="Update source",
-        ["Укажи HTTPS-адрес файла описания последнего релиза. Кнопка «Обновить» откроет страницу релиза; Капля не запускает скачанные файлы автоматически."]="Enter the HTTPS address of the latest release manifest. Update opens the release page; Kaplya never runs downloaded files automatically.",
-        ["Формат update.txt:\nversion=4.5.1\nurl=https://example.com/kaplya/releases/4.5.1\nЗамени пример реальным адресом своего релиза."]="update.txt format:\nversion=4.5.1\nurl=https://example.com/kaplya/releases/4.5.1\nReplace the example with your actual release address.",
+        ["Укажи HTTPS-адрес манифеста. Встроенная установка доступна только из официального источника после подтверждения. Для других источников или старого формата откроется сайт."]="Enter an HTTPS manifest URL. Only the official feed allows installation after confirmation. Other feeds and older manifests open the website.",
+        ["Поля update.txt: version, url. Для установки также нужны msi_url и sha256."]="The update.txt fields are version and url. Installation also requires msi_url and sha256.",
         ["Сохранить источник"]="Save source",
         ["Укажи корректную ссылку https://."]="Enter a valid HTTPS URL.",
         ["Назад в настройки"]="Back to settings",
@@ -1324,7 +1324,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         return Btn(r,name,width,height,action,pref.Motion,false,selected);
     }
     static Version KaplyaVersion {get{return Assembly.GetExecutingAssembly().GetName().Version;}}
-    sealed class ReleaseOffer{public Version Version;public string Url;}
+
     static bool ReleaseHttps(string s){Uri u;return Uri.TryCreate(s,UriKind.Absolute,out u)&&u.Scheme==Uri.UriSchemeHttps&&String.IsNullOrEmpty(u.UserInfo);}
     static ReleaseOffer ReadReleaseOffer(string source){
         if(!ReleaseHttps(source))throw new InvalidOperationException(Art.L("Нужен HTTPS-адрес описания релиза."));
@@ -1345,14 +1345,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
                 if(raw.Length>16384)throw new InvalidOperationException(Art.L("Описание релиза слишком большое."));
             }
         }
-        string version=null,url=null;
-        foreach(var line in raw.Split(new[]{'\r','\n'},StringSplitOptions.RemoveEmptyEntries)){
-            if(line.StartsWith("version=",StringComparison.OrdinalIgnoreCase))version=line.Substring(8).Trim();
-            if(line.StartsWith("url=",StringComparison.OrdinalIgnoreCase))url=line.Substring(4).Trim();
-        }
-        Version v;
-        if(!Version.TryParse(version,out v)||!ReleaseHttps(url))throw new InvalidOperationException(Art.L("Некорректное описание версии."));
-        return new ReleaseOffer{Version=new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision)),Url=url};
+        return ParseRelease(source,raw);
     }
     // Diagnostic mode uses the shipped feed only. No profile, UI or installer side effects.
     internal static int ProbeReleaseFeed(){
@@ -1379,21 +1372,24 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
             try{
                 var result=await System.Threading.Tasks.Task.Run(()=>ReadReleaseOffer(source));
                 if(panel!=owner||source!=pref.UpdateFeed)return;
-                if(result.Version.CompareTo(KaplyaVersion)>0){offer=result;state.Text=Art.L("Доступна версия ")+result.Version.ToString(3);update.IsEnabled=true;}
+                if(result.Version.CompareTo(KaplyaVersion)>0){offer=result;state.Text=Art.L("Доступна версия ")+result.Version.ToString(3)+(result.Msi==null?U(" · открыть сайт"," · open website"):"");update.IsEnabled=true;}
                 else state.Text=Art.L("Установлена актуальная версия.");
             }catch(Exception e){if(panel==owner)state.Text=Art.L("Не удалось проверить: ")+e.Message;}
             finally{check.IsEnabled=true;}
         },false,37);
-        update=Option(Art.L("Обновить"),"\uE896",186,()=>{if(offer!=null&&ReleaseHttps(offer.Url))Run(offer.Url);},false,37);update.IsEnabled=false;
+        var progress=new ProgressBar{Minimum=0,Maximum=100,Height=6,Margin=new Thickness(10,3,10,5),Visibility=Visibility.Collapsed};
+        update=Option(Art.L("Обновить"),"\uE896",186,async ()=>await ApplyOffer(offer,owner,state,progress,check,update),false,37);
+        update.IsEnabled=false;
         row.Children.Add(check);row.Children.Add(update);
+        parent.Children.Add(progress);
         parent.Children.Add(Option(Art.L("Источник обновлений"),"\uE713",372,()=>Open("updates"),false,36));
     }
     void UpdateSourcePanel(){
-        var note=Art.Txt(Art.L("Укажи HTTPS-адрес файла описания последнего релиза. Кнопка «Обновить» откроет страницу релиза; Капля не запускает скачанные файлы автоматически."),13,"D6EFF8");
+        var note=Art.Txt(Art.L("Укажи HTTPS-адрес манифеста. Встроенная установка доступна только из официального источника после подтверждения. Для других источников или старого формата откроется сайт."),13,"D6EFF8");
         note.TextWrapping=TextWrapping.Wrap;note.TextTrimming=TextTrimming.None;note.Margin=new Thickness(7,5,7,10);content.Children.Add(note);
         var input=new TextBox{Text=pref.UpdateFeed,MaxLength=600,Height=35,Margin=new Thickness(5,0,5,7),Padding=new Thickness(8,5,8,4),Foreground=Art.B("FFFFFF"),Background=Art.B("2B7296BD"),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.B("FFFFFF"),FontFamily=Art.Ui,FontSize=13};
         content.Children.Add(input);
-        var info=Art.Txt(Art.L("Формат update.txt:\nversion=4.5.1\nurl=https://example.com/kaplya/releases/4.5.1\nЗамени пример реальным адресом своего релиза."),13,"C0DFF2");
+        var info=Art.Txt(Art.L("Поля update.txt: version, url. Для установки также нужны msi_url и sha256."),13,"C0DFF2");
         info.TextWrapping=TextWrapping.Wrap;info.TextTrimming=TextTrimming.None;info.Margin=new Thickness(8,6,8,9);content.Children.Add(info);
         var status=Art.Txt("",12,"FFBEC5",true);status.TextWrapping=TextWrapping.Wrap;content.Children.Add(status);
         content.Children.Add(Option(Art.L("Сохранить источник"),"\uE74E",372,()=>{
@@ -1786,11 +1782,13 @@ static class Program {
                     }));
             },null,Timeout.Infinite,true);
             try{app.Run(dock);}finally{closer.Unregister(null);listener.Unregister(null);}
+            dock.AfterShutdown();
             GC.KeepAlive(only);
         }
     }
 #endif
 }
+
 
 
 

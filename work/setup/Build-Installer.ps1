@@ -96,7 +96,7 @@ Import-MsiTable Registry 'Registry Root Key Name Value Component_' 's72 i2 l255 
     ("Command|$regRoot|$verb\command|"+'|"[#Kaplya.exe]" --choose-glass-folder --desktop-context|Main'))
 Import-MsiTable Upgrade 'UpgradeCode VersionMin VersionMax Language Attributes Remove ActionProperty' 's38 S20 S20 S255 i4 S255 s72' 'UpgradeCode VersionMin VersionMax Language Attributes' @(
     "$upgrade||$version||1||OLDPRODUCTS","$upgrade|$version|||2||NEWPRODUCTS")
-Import-MsiTable LaunchCondition 'Condition Description' 's255 l255' Condition @('Installed OR VersionNT64|Для установки нужна 64-разрядная Windows.','Installed OR NOT NEWPRODUCTS|На компьютере уже установлена более новая версия Капли.')
+Import-MsiTable LaunchCondition 'Condition Description' 's255 l255' Condition @('Installed OR NOT RollbackDisabled|Для обновления требуется поддержка отката Windows Installer.','Installed OR VersionNT64|Для установки нужна 64-разрядная Windows.','Installed OR NOT NEWPRODUCTS|На компьютере уже установлена более новая версия Капли.')
 Import-MsiTable Icon 'Name Data' 's72 v0' Name @()
 Add-MsiStream Icon Drop.ico $icon
 Copy-Item -LiteralPath $app -Destination $dir

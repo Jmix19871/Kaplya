@@ -34,9 +34,49 @@ static class Check {
             foreach(var c in Desc<T>(child))yield return c;
         }
     }
+    sealed class Counter:IProgress<long>{
+        public int Count;
+        public void Report(long n){Count++;Console.WriteLine("download "+n);}
+    }
+    static void TestRelease(string hash){
+        var v=new Version(4,7,19,0);
+        string legacy="version=4.7.19\nurl="+UpdatePackage.Repo+"tag/v4.7.19";
+        string full=legacy+"\nmsi_url="+UpdatePackage.Link(v)+"\nsha256="+hash;
+        if(Dock.ParseRelease(UpdatePackage.Feed,legacy).Msi!=null||Dock.ParseRelease("https://example.org/update.txt",full).Msi!=null)
+            throw new Exception("Legacy or custom manifest");
+        foreach(var bad in new[]{legacy+"\nsha256="+hash,legacy+"\nmsi_url="+UpdatePackage.Link(v),full+"\nversion=4.7.20",
+            full.Replace("github.com/","github.com.example.org/"),full.Replace("/Kaplya/releases/download","/Other/releases/download"),
+            full.Replace("https://","http://"),full.Replace("x64.msi","x64.msi?redirect=evil"),full.Replace(hash,"abc")}){
+            try{Dock.ParseRelease(UpdatePackage.Feed,bad);throw new Exception("Bad manifest accepted");}catch(InvalidDataException){}
+        }
+        foreach(string host in new[]{"evil.com","release-assets.githubusercontent.com.invalid","release-assets.githubusercontent.com:9443","test@release-assets.githubusercontent.com"})
+            if(Dock.AssetRedirect(new Uri("https://"+host+"/github-production-release-asset/a")))throw new Exception("Bad redirect");
+        Console.WriteLine("Manifest and redirect tests PASS");
+        using(var update=new Dock.PendingUpdate(Dock.ParseRelease(UpdatePackage.Feed,full))){
+            var count=new Counter();
+            update.Download(count,System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+            if(count.Count==0)throw new Exception("No progress");
+            Console.WriteLine("Official GitHub MSI + SHA-256 + identity PASS");
+            using(var rejected=new Dock.PendingUpdate(update.Offer)){
+                File.Copy(update.FileName,rejected.FileName);
+                try{using(UpdatePackage.LockVerified(rejected.FileName,new Version(4,7,20,0),hash))throw new Exception("Wrong version accepted");}
+                catch(InvalidDataException){}
+                File.AppendAllText(rejected.FileName,"changed");
+                try{rejected.Validate();throw new Exception("Corrupt file accepted");}catch(InvalidDataException){}
+            }
+            Console.WriteLine("Bad hash and wrong version rejected");
+        }
+    }
     [STAThread]static void Main(string[] args){
         if(args.Length==2&&args[0]=="--taskbar-session"){Environment.ExitCode=TaskbarSession.Watch(int.Parse(args[1]));return;}
         if(args.Length==3&&args[0]=="--glass-session"){Environment.ExitCode=GlassSession.Run(args);return;}
+        if(args.Length==3&&args[0]=="msi-test"){
+            try{using(UpdatePackage.LockVerified(args[1],new Version(4,7,19,0),args[2]))Console.WriteLine("Local MSI OK");}
+            catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
+        }
+        if(args.Length==2&&args[0]=="update-test"){
+            try{TestRelease(args[1]);}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
+        }
         if(args.Contains("feed-test")){
             string feed=new Prefs().UpdateFeed;
             if(!Uri.TryCreate(feed,UriKind.Absolute,out var address)||address.Scheme!="https"||address.UserInfo.Length!=0)

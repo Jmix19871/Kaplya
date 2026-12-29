@@ -13,7 +13,11 @@ if(Test-Path -LiteralPath $feedFile){
   if(!$feed -or $feed.Length -gt 600 -or ![Uri]::TryCreate($feed,[UriKind]::Absolute,[ref]$uri) -or $uri.Scheme -ne 'https' -or $uri.UserInfo){throw 'ReleaseFeed.txt must contain one public direct HTTPS manifest URL'}
   $common+=("/resource:$feedFile,Kaplya.ReleaseFeed.txt")
 }
-$files=@('Kaplya.cs','KaplyaShortcut.cs','SystemGlass.cs','Overflow.cs','Water.cs','LocalLens.cs','TaskbarSession.cs','MusicSpectrum.cs','AutoHide.cs','PinMenus.cs','PinOrder.cs','MusicControls.cs','SettingsWide.cs','QuickGlass.cs','MediaSessionAssist.cs','GlassFolders.cs','DotIsland.cs','HardwareIsland.cs','NotificationIsland.cs','IslandDrag.cs','ConnectivityIsland.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
+$launcher=Join-Path $Destination 'KaplyaUpdate.exe'
+& dotnet $compiler.FullName /nologo /noconfig /nostdlib+ /platform:x64 /target:winexe /optimize+ /deterministic+ "/win32manifest:$PSScriptRoot\app.manifest" "/r:$fw\mscorlib.dll" "/r:$fw\System.dll" "/r:$fw\System.Windows.Forms.dll" "/out:$launcher" "$PSScriptRoot\UpdatePackage.cs" "$PSScriptRoot\UpdateLauncher.cs"
+if($LASTEXITCODE -ne 0){throw 'Update launcher compilation failed'}
+$common+=("/resource:$launcher,Kaplya.UpdateLauncher.exe")
+$files=@('Kaplya.cs','ReleaseUpdate.cs','UpdatePackage.cs','KaplyaShortcut.cs','SystemGlass.cs','Overflow.cs','Water.cs','LocalLens.cs','TaskbarSession.cs','MusicSpectrum.cs','AutoHide.cs','PinMenus.cs','PinOrder.cs','MusicControls.cs','SettingsWide.cs','QuickGlass.cs','MediaSessionAssist.cs','GlassFolders.cs','DotIsland.cs','HardwareIsland.cs','NotificationIsland.cs','IslandDrag.cs','ConnectivityIsland.cs') | ForEach-Object { Join-Path $PSScriptRoot $_ }
 if ($Test) {
   & dotnet $compiler.FullName @common @libs /target:exe /define:CHECK "/out:$Destination\Check.exe" @files "$PSScriptRoot\Check.cs"
 } else {
