@@ -1,2 +1,4 @@
-version=4.7.19
-url=https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.19
+version=4.7.20
+url=https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.20
+msi_url=https://github.com/Jmix19871/Kaplya/releases/download/v4.7.20/Kaplya-Setup-4.7.20-x64.msi
+sha256=1175855238A1D6698AF928D997A7C731B2C71FA069C9700EB4948C266528063E
