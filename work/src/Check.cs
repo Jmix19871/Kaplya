@@ -554,6 +554,50 @@ static class Check {
             };
             app.Run(d);return;
         }
+        if(args.Contains("island-layout-test")){
+            d.Loaded+=async (sender,events)=>{
+                try{
+                    await System.Threading.Tasks.Task.Delay(700);
+                    prefs.IslandOrder=new List<string>{"music","leading","apps","right"};
+                    d.Build();d.Open("settings",true);
+                    var menu=d.OwnedWindows.OfType<GlassWindow>().First();
+                    void Verify(bool single){
+                        d.UpdateLayout();
+                        if(single ? !(d.Surface.Clip is RectangleGeometry) :
+                            !(d.Surface.Clip is GeometryGroup group && group.Children.Count>=2))
+                            throw new Exception("Glass contour mismatch");
+                        if(prefs.UnifiedIslands!=single)throw new Exception("Layout flag");
+                    }
+                    void Pick(bool single){
+                        menu.UpdateLayout();
+                        var label=Art.L(single?"Один общий":"Раздельные");
+                        var button=Desc<Button>(menu).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)==label);
+                        var width=d.Width;
+                        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Verify(single);
+                        if(d.Width!=width)throw new Exception("Dock resized");
+                        var saved=new Prefs();saved.UseTestFile(Path.GetFullPath("ui-profile/preferences.txt"));saved.Read();
+                        if(saved.UnifiedIslands!=single||!prefs.IslandOrder.SequenceEqual(saved.IslandOrder))
+                            throw new Exception("Layout persistence");
+                        if(args.Contains("layout-preview")){
+                            menu.UpdateLayout();
+                            var mode=single?"unified":"separate";
+                            File.WriteAllBytes(mode+".png",Png(d.Surface,(int)d.Width,(int)d.Height));
+                            if(single)File.WriteAllBytes("layout-settings.png",Png(menu.Surface,416,336));
+                        }
+                        Console.WriteLine(label+" OK");
+                    }
+                    Verify(false);Pick(true);
+                    foreach(var compact in new[]{true,false}){
+                        prefs.AutoSize=false;prefs.Compact=compact;d.Build();Verify(true);
+                    }
+                    prefs.AutoSize=true;d.Build();Verify(true);
+                    Pick(false);Pick(true);Pick(false);
+                }catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=3;}
+                finally{d.Close();}
+            };
+            app.Run(d);return;
+        }
         if(args.Contains("controls")){
             d.Loaded+=async (sender,events)=>{
                 try{

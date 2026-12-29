@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.18.0")]
+[assembly: AssemblyVersion("4.7.19.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -138,7 +138,7 @@ class Entry
 }
 class Prefs {
     public string Language="ru";
-    public bool LightTheme;
+    public bool LightTheme,UnifiedIslands;
     public HashSet<string> HiddenImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public List<string> PinOrder=new List<string>();
     public List<string> IslandOrder=new List<string>();
@@ -234,6 +234,7 @@ class Prefs {
                 if(line=="no-autostart")LaunchAtLogin=false;
                 if(line=="show-explorer-tips")HideExplorerTips=false;
                 if(line.StartsWith("frame-rate=")&&int.TryParse(line.Substring(11),out int fps)&&(fps==60||fps==120||fps==180))FrameRate=fps;
+                if(line=="unified-islands")UnifiedIslands=true;
                 if(line=="no-notice-island")NotificationIsland=false;
                 if(line=="quiet-notice-island")QuietNotifications=true;
                 if(line=="no-hardware-island")HardwareIsland=false;
@@ -271,6 +272,7 @@ class Prefs {
             if(!LaunchAtLogin)lines.Add("no-autostart");
             if(!HideExplorerTips)lines.Add("show-explorer-tips");
             if(FrameRate!=60)lines.Add("frame-rate="+FrameRate);
+            if(UnifiedIslands)lines.Add("unified-islands");
             if(!NotificationIsland)lines.Add("no-notice-island");
             if(QuietNotifications)lines.Add("quiet-notice-island");
             if(!HardwareIsland)lines.Add("no-hardware-island");
@@ -391,6 +393,9 @@ static class Art {
         ["Маленький"]="Small",
         ["Блики и анимация"]="Highlights & motion",
         ["Островки"]="Islands",
+        ["Вид островков"]="Island layout",
+        ["Раздельные"]="Separate",
+        ["Один общий"]="Unified",
         ["Музыкальный островок"]="Music island",
         ["Автоскрытие над окнами"]="Auto-hide over windows",
         ["Островок ChatGPT"]="ChatGPT island",
@@ -1225,11 +1230,11 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         }
         row.MouseLeave+=(s,e)=>bubble.Fade(pref.Motion);
         if(!Flexible&&H!=IntPtr.Zero&&IsLoaded)Native.ClearGlass(H);
-        Flexible=true; // fixed-size and automatic modes both keep independent glass islands
+        Flexible=true; // The dock manages its own clip in both layouts.
         Surface.RenderTransformOrigin=new Point(.5,pref.Top?0:1);
         Waves=pref.WaterOn;water.Brilliance=pref.Brilliance;
         Configure(row.DesiredSize.Width+(small?20:26),height,height*.5,pref.Shade,pref.Motion);
-        Islands(small);
+        ApplyIslandLayout();
         if(!started)SizeFor(false,true);
         else if(!pref.AutoSize)SizeFor(true,true);
         
@@ -1405,6 +1410,8 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         Label(Art.L("Стекло панели «Капля»"));
         var tones=content.Add(Row());
         for(int i=0;i<3;i++){int k=i;tones.Add(Option(new[]{Art.L("Чистое"),Art.L("Дымчатое"),Art.L("Плотное")}[i],"",124,()=>Change(()=>pref.Shade=k),pref.Shade==k));}
+        Label(Art.L("Вид островков"));
+        content.Add(IslandLayoutSelector());
         Label(Art.L("Положение"));
         var sides=content.Add(Row());
         sides.Add(Option(Art.L("Сверху"),"\uE74A",127,()=>Change(()=>pref.Top=true),pref.Top));

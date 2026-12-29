@@ -187,10 +187,17 @@ static void AddPackaged(List<Entry> list)
 }
 
 partial class Dock {
-void Islands(bool small){
+void ApplyIslandLayout(){
     Surface.Clip=null;
     foreach(var old in Surface.Children.OfType<System.Windows.Shapes.Path>().ToArray())Surface.Children.Remove(old);
-    if(!Flexible||Width<450)return;
+    if(!Flexible)return;
+    // The base glass already has rounded ends. A single clip also keeps
+    // animated highlights inside the dock without drawing a second rim.
+    if(pref.UnifiedIslands){
+        Surface.Clip=new RectangleGeometry(new Rect(0,0,Width,Height),Height/2,Height/2);
+        return;
+    }
+    if(Width<450)return;
     double radius=Height/2,last=0;var g=new GeometryGroup();
     Action<double,double> part=(l,r)=>{if(r-l>1)g.Children.Add(new RectangleGeometry(new Rect(l,0,r-l,Height),radius,radius));};
     foreach(double cut in islandCuts){

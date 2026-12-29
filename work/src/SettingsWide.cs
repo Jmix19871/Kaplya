@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -11,6 +11,23 @@ partial class Dock
     // when the dock is placed on a smaller or high-DPI monitor.
     int SettingsColumns(){
         return area.Width>=1220?3:area.Width>=830?2:1;
+    }
+    StackPanel IslandLayoutSelector(){
+        var row=Art.Row();
+        void SelectLayout(bool unified){
+            if(islandDragActive||pref.UnifiedIslands==unified)return;
+            pref.UnifiedIslands=unified;
+            ApplyIslandLayout();
+            pref.Save();
+            RenderChoices();
+        }
+        void RenderChoices(){
+            row.Children.Clear();
+            row.Children.Add(Option(Art.L("Раздельные"),"",186,()=>SelectLayout(false),!pref.UnifiedIslands));
+            row.Children.Add(Option(Art.L("Один общий"),"",186,()=>SelectLayout(true),pref.UnifiedIslands));
+        }
+        RenderChoices();
+        return row;
     }
     void SettingsWide(int columns)
     {
@@ -60,6 +77,8 @@ partial class Dock
         var languages=Line(a);
         languages.Children.Add(Option("Русский","",186,()=>{pref.Language="ru";Art.SetLanguage(pref.Language);SaveRebuild();Open("settings",true);},pref.Language=="ru"));
         languages.Children.Add(Option("English","",186,()=>{pref.Language="en";Art.SetLanguage(pref.Language);SaveRebuild();Open("settings",true);},pref.Language=="en"));
+        Caption(a,Art.L("Вид островков"));
+        a.Children.Add(IslandLayoutSelector());
         Caption(a,Art.L("Стекло панели"));
         var tones=Line(a);
         for(int i=0;i<3;i++){int k=i;tones.Children.Add(Option(new[]{Art.L("Чистое"),Art.L("Дымчатое"),Art.L("Плотное")}[i],"",124,()=>PanelShade(k),pref.Shade==k));}
