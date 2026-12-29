@@ -1,4 +1,82 @@
-﻿# Капля (Kaplya) 4.7.21
+# 💧 Kaplya | Liquid Glass taskbar for Windows 11
+
+**A customizable Windows 11 taskbar and desktop with translucent glass islands, fluid animations and quick access to your favorite apps.**
+
+[🇷🇺 Русская версия и документация](#русская-версия) • [Features](#features) • [Installation](#installation) • [Build from source](#build-from-source)
+
+[![Download Windows 11 x64](https://img.shields.io/badge/Download-Windows%2011%20x64-087EA4?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21) [![Version](https://img.shields.io/badge/Version-4.7.21%20beta-5169A0?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21)
+
+![Kaplya desktop concept](https://github.com/Jmix19871/Kaplya/releases/download/v4.7.18/Kaplya_Desktop_Demo.png)
+
+*Illustration based on the Kaplya interface; neutral demo data.*
+
+## See Kaplya in action
+
+![Kaplya feature demo: music controls, glass settings and hover folders](kaplya-demo.gif)
+
+*Short demonstration from earlier footage with neutral content and English captions.*
+
+## Features
+
+| | |
+| --- | --- |
+| 🫧 **Liquid Glass** | Translucent islands, adjustable appearance, light and dark themes; optional cursor effects. |
+| 🧩 **Modular taskbar** | Separate or unified islands, drag to reorder, pin/unpin app shortcuts, auto-hide over windows. |
+| 🔍 **App launcher** | Search installed apps, switch between running windows, preview windows, custom context menus. |
+| 🎵 **Music** | Live spectrum, play/pause, previous/next, volume and available track information. |
+| 📂 **Desktop folders** | Categorized glass folders that open on hover. |
+| ⚙️ **Quick settings** | Network, Bluetooth, audio, keyboard layout, system tray and calendar controls. |
+| 📊 **Hardware monitoring** | CPU, RAM and GPU metrics; sensor and device battery readings depend on available hardware data. |
+| 🔔 **Notifications** | Notification island and Windows Security shortcut; availability of counts depends on Windows and app support. |
+| 🤖 **ChatGPT shortcut** | Optional assistant island with desktop-app or web access. |
+| 🌐 **Personalization** | English and Russian UI, wallpapers and animation modes at 60/120/180 FPS. |
+| 🔄 **Updates** | Built-in update checks and MSI installation from the official GitHub release feed (4.7.20+). |
+
+## Installation
+
+1. Download [Kaplya-Setup-4.7.21-x64.msi](https://github.com/Jmix19871/Kaplya/releases/download/v4.7.21/Kaplya-Setup-4.7.21-x64.msi) from the official [release page](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21).
+2. Compare the SHA-256 checksum with the published checksum. Run the MSI and confirm the Windows installer prompt.
+3. Press **Alt + K** to launch or close the installed taskbar. Startup can be disabled in Kaplya settings.
+4. To uninstall, use Windows **Settings → Apps → Installed apps**.
+
+> **Public beta:** Windows 11 x64. The MSI is currently unsigned; Windows may display an unknown-publisher warning. Download only from this repository and do not disable Windows security. Windows 10 compatibility has not been verified.
+
+### Updating
+
+From 4.7.20 onward, check for updates in Kaplya settings. Keep the official feed address exactly as written:
+
+`https://raw.githubusercontent.com/Jmix19871/Kaplya/main/update.txt`
+
+Confirm the download and installation. Older versions require manual installation of a newer MSI from the release page. A custom feed opens the release page rather than installing automatically.
+
+## What's new in 4.7.21
+
+- Search input processing latency reduced by approximately **81%** in two test runs.
+- Search opens **54–58% faster** in those tests.
+- Background icon loading, more efficient UI updates, dragging and silent-buffer audio processing.
+- Tested 60, 120 and 180 FPS animation modes, and upgrading from 4.7.20 with settings preserved.
+
+These measurements are test-specific, not whole-system speed improvements. Startup acceleration and long-duration stability still need further testing; see the [release notes](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21).
+
+## Build from source
+
+Requirements: Windows 11 x64, .NET Framework 4.8 with WPF, PowerShell 7 x64 and .NET SDK 8 or later. Run from a writable checkout directory.
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+& .\work\src\build.ps1 -Destination .\outputs
+(Get-Item .\outputs\Kaplya.exe).VersionInfo.FileVersion
+~~~
+
+For complete build, installer, test and release-feed instructions, see the [Russian technical documentation below](#требования-для-сборки). Source files are in `work/src`, installer scripts are in `work/setup`.
+
+## Feedback
+
+Enjoy Kaplya? A ⭐ helps other people discover the project. Please [report bugs and share feature requests](https://github.com/Jmix19871/Kaplya/issues); include your Kaplya and Windows versions and steps to reproduce the issue. Avoid sharing any private data in screenshots.
+
+## Русская версия
+
+### Капля (Kaplya) 4.7.21
 
 Панель для Windows 11 x64 с эффектом стекла. Поддерживает закреплённые приложения, поиск, переключение окон, управление музыкой, календарь и быстрые настройки. В 4.7.21 ускорены поиск и загрузка значков. В версии 4.7.20 появилась встроенная установка обновлений с GitHub Releases.
 
