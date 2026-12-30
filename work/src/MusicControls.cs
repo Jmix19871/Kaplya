@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -70,7 +70,9 @@ internal sealed class KaplyaVolumeTrack:FrameworkElement
     double value;
     public event Action<double> Changed;
     public bool Dragging{get{return IsMouseCaptured;}}
-    readonly Brush track=Art.B("55E8F8FF"),fill=Art.Grad(0,"91D8FF","D8FCFF"),thumb=Art.B("FFFFFF");
+    readonly Brush track=Art.B(Art.LightTheme&&!SystemParameters.HighContrast?"7552758B":"55E8F8FF"),
+        fill=Art.LightTheme&&!SystemParameters.HighContrast?Art.Grad(0,"2076A6","6948BD"):Art.Grad(0,"91D8FF","D8FCFF"),
+        thumb=Art.TextB("FFFFFF");
     public KaplyaVolumeTrack(){
         Width=174;Height=36;Focusable=true;Cursor=Cursors.Hand;
         System.Windows.Automation.AutomationProperties.SetName(this,Art.L("Громкость Windows"));
@@ -96,6 +98,80 @@ internal sealed class KaplyaVolumeTrack:FrameworkElement
     protected override void OnKeyDown(KeyEventArgs e){
         if(e.Key==Key.Left||e.Key==Key.Down){Set(value-.05);e.Handled=true;}
         else if(e.Key==Key.Right||e.Key==Key.Up){Set(value+.05);e.Handled=true;}
+    }
+}
+
+// Progress and position use separate state. Preview the mouse position only
+// while dragging; a single actual WinRT seek is sent on release (or keyboard).
+internal sealed class KaplyaSeekTrack:FrameworkElement
+{
+    double value,preview,minimum,maximum;
+    // Keep keyboard focus while awaiting WinRT. Disabling a focused WPF
+    // control can move focus to another slider in the popup.
+    internal bool Pending { get; set; }
+    bool dragging;
+    public event Action Started;
+    public event Action<double> Previewed,Committed;
+    public event Action Cancelled;
+    public bool Dragging{get{return dragging;}}
+    readonly Brush track=Art.B(Art.LightTheme?"5A52758B":"55E8F8FF"),fill=Art.Grad(0,Art.LightTheme?"2076A6":"8DE9FF",Art.LightTheme?"6948BD":"BBA7FF"),thumb=Art.B("FFFFFF");
+    public KaplyaSeekTrack(double width){
+        Width=width;Height=23;Focusable=true;IsEnabled=false;Cursor=Cursors.Hand;
+        System.Windows.Automation.AutomationProperties.SetName(this,Art.English?"Track position":"Позиция воспроизведения");
+        ToolTipService.SetShowOnDisabled(this,true);
+        IsEnabledChanged+=(s,e)=>InvalidateVisual();
+    }
+    static double Unit(double n){return Math.Max(0,Math.Min(1,n));}
+    public void Update(double ratio,double min,double max){
+        value=Unit(ratio);minimum=Unit(min);maximum=Math.Max(minimum,Unit(max));InvalidateVisual();
+    }
+    double Clamp(double n){return Math.Max(minimum,Math.Min(maximum,n));}
+    void SetPreview(Point p){
+        preview=Clamp((p.X-7)/Math.Max(1,ActualWidth-14));
+        InvalidateVisual();var changed=Previewed;if(changed!=null)changed(preview);
+    }
+    public void Cancel(){
+        if(!dragging)return;
+        dragging=false;if(IsMouseCaptured)ReleaseMouseCapture();InvalidateVisual();
+        var notice=Cancelled;if(notice!=null)notice();
+    }
+    protected override void OnRender(DrawingContext dc){
+        base.OnRender(dc);
+        double y=ActualHeight/2,w=Math.Max(1,ActualWidth-14),x=7,ratio=dragging?preview:value;
+        dc.DrawRectangle(Brushes.Transparent,null,new Rect(0,0,ActualWidth,ActualHeight));
+        dc.DrawRoundedRectangle(track,null,new Rect(x,y-2.5,w,5),2.5,2.5);
+        if(ratio>0)dc.DrawRoundedRectangle(fill,null,new Rect(x,y-2.5,w*ratio,5),2.5,2.5);
+        if(IsEnabled){
+            dc.DrawEllipse(Art.B(Art.LightTheme?"83345175":"80283C59"),null,new Point(x+w*ratio,y),7.5,7.5);
+            dc.DrawEllipse(thumb,null,new Point(x+w*ratio,y),5.5,5.5);
+        }
+    }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e){
+        if(Pending||!IsEnabled||dragging)return;
+        Focus();if(!CaptureMouse())return;dragging=true;
+        var started=Started;if(started!=null)started();
+        SetPreview(e.GetPosition(this));e.Handled=true;
+    }
+    protected override void OnMouseMove(MouseEventArgs e){
+        if(dragging&&IsMouseCaptured&&e.LeftButton==MouseButtonState.Pressed){SetPreview(e.GetPosition(this));e.Handled=true;}
+    }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e){
+        if(!dragging)return;
+        SetPreview(e.GetPosition(this));double target=preview;
+        dragging=false;if(IsMouseCaptured)ReleaseMouseCapture();InvalidateVisual();e.Handled=true;
+        var commit=Committed;if(commit!=null)commit(target);
+    }
+    protected override void OnLostMouseCapture(MouseEventArgs e){base.OnLostMouseCapture(e);Cancel();}
+    protected override void OnKeyDown(KeyEventArgs e){
+        if(Pending||!IsEnabled||dragging)return;
+        double target=value;
+        if(e.Key==Key.Left||e.Key==Key.Down)target-=.025;
+        else if(e.Key==Key.Right||e.Key==Key.Up)target+=.025;
+        else if(e.Key==Key.Home)target=minimum;
+        else if(e.Key==Key.End)target=maximum;
+        else return;
+        var started=Started;if(started!=null)started();
+        e.Handled=true;var commit=Committed;if(commit!=null)commit(Clamp(target));
     }
 }
 
@@ -223,7 +299,7 @@ partial class Dock
         try{
             volume=new KaplyaVolume();
             double initial=volume.Read();
-            double w=352,h=160;
+            double w=352,h=178;
             popup=new GlassWindow(false,pref.Shade){Owner=this,ShowActivated=true,Waves=pref.WaterOn};
             var menu=popup;
             menu.Title=Art.L("Капля · Сейчас играет");
@@ -238,36 +314,70 @@ partial class Dock
             var trackTitle=Art.Txt(Art.L("Сейчас играет"),17,"F6FCFF",true);trackTitle.TextTrimming=TextTrimming.CharacterEllipsis;
             var trackArtist=Art.Txt("—",12,"D2E8F7");trackArtist.TextTrimming=TextTrimming.CharacterEllipsis;trackArtist.Margin=new Thickness(0,3,0,8);
             layout.Children.Add(trackTitle);layout.Children.Add(trackArtist);
-            var progress=new Grid{Height=5,Width=w-32,HorizontalAlignment=HorizontalAlignment.Left};
-            progress.Children.Add(new Border{CornerRadius=new CornerRadius(3),Background=Art.B("35E8F8FF")});
-            var progressFill=new Border{CornerRadius=new CornerRadius(3),Background=Art.Grad(0,"8DE9FF","BBA7FF"),Width=0,HorizontalAlignment=HorizontalAlignment.Left};progress.Children.Add(progressFill);
-            layout.Children.Add(progress);
+            var seekTrack=new KaplyaSeekTrack(w-32);layout.Children.Add(seekTrack);
             var timestamps=new Grid{Margin=new Thickness(0,4,0,7)};
             var nowText=Art.Txt("—",11,"D2E8F7");nowText.HorizontalAlignment=HorizontalAlignment.Left;timestamps.Children.Add(nowText);
             var totalText=Art.Txt("—",11,"D2E8F7");totalText.HorizontalAlignment=HorizontalAlignment.Right;timestamps.Children.Add(totalText);layout.Children.Add(timestamps);
             layout.Children.Add(row);menu.Body.Children.Add(layout);
-            bool infoBusy=false,infoClosed=false;
+            bool infoBusy=false,infoClosed=false,seekBusy=false;
+            int timelineRevision=0;
+            MediaSessionAssist.TrackSnapshot latest=null,dragSnapshot=null;
             Func<TimeSpan?,string> timeText=t=>{
                 if(!t.HasValue)return "—";
                 var v=t.Value;
                 return v.TotalHours>=1?((int)v.TotalHours)+":"+v.Minutes.ToString("00")+":"+v.Seconds.ToString("00"):((int)v.TotalMinutes)+":"+v.Seconds.ToString("00");
             };
+            Func<MediaSessionAssist.TrackSnapshot,double> ratioOf=snapshot=>snapshot!=null&&snapshot.Duration.HasValue&&snapshot.Duration.Value.TotalSeconds>0&&snapshot.Position.HasValue?snapshot.Position.Value.TotalSeconds/snapshot.Duration.Value.TotalSeconds:0;
+            Action<MediaSessionAssist.TrackSnapshot> showPosition=snapshot=>{
+                bool enabled=snapshot!=null&&snapshot.CanSeek;
+                double min=enabled?snapshot.MinSeek.Value.TotalSeconds/snapshot.Duration.Value.TotalSeconds:0;
+                double max=enabled?snapshot.MaxSeek.Value.TotalSeconds/snapshot.Duration.Value.TotalSeconds:1;
+                seekTrack.Update(ratioOf(snapshot),min,max);
+                if(!seekTrack.Dragging){
+                    seekTrack.IsEnabled=enabled;
+                    seekTrack.ToolTip=enabled?(Art.English?"Seek in track":"Перемотка трека"):(Art.English?"Seeking is unavailable for this player or track":"Перемотка недоступна для этого плеера или трека");
+                    nowText.Text=timeText(snapshot==null?(TimeSpan?)null:snapshot.Position);
+                }
+                totalText.Text=timeText(snapshot==null?(TimeSpan?)null:snapshot.Duration);
+            };
             Action refreshInfo=async ()=>{
-                if(infoBusy||infoClosed)return;infoBusy=true;
+                if(infoBusy||infoClosed||seekBusy)return;infoBusy=true;
+                int revision=timelineRevision;
                 try{
                     var snapshot=await System.Threading.Tasks.Task.Run(()=>MediaSessionAssist.ReadTrack());
-                    if(infoClosed)return;
+                    if(infoClosed||revision!=timelineRevision||seekBusy)return;
+                    latest=snapshot;
+                    if(seekTrack.Dragging&&(dragSnapshot==null||snapshot==null||!snapshot.CanSeek||!dragSnapshot.SameTrack(snapshot)||dragSnapshot.MinSeek!=snapshot.MinSeek||dragSnapshot.MaxSeek!=snapshot.MaxSeek))seekTrack.Cancel();
                     trackTitle.Text=snapshot==null||String.IsNullOrWhiteSpace(snapshot.Title)?Art.L("Название недоступно"):snapshot.Title;
                     trackArtist.Text=snapshot==null||String.IsNullOrWhiteSpace(snapshot.Artist)?Art.L("Исполнитель недоступен"):snapshot.Artist;
-                    nowText.Text=timeText(snapshot==null?(TimeSpan?)null:snapshot.Position);
-                    totalText.Text=timeText(snapshot==null?(TimeSpan?)null:snapshot.Duration);
-                    double ratio=snapshot!=null&&snapshot.Duration.HasValue&&snapshot.Duration.Value.TotalSeconds>0&&snapshot.Position.HasValue?snapshot.Position.Value.TotalSeconds/snapshot.Duration.Value.TotalSeconds:0;
-                    progressFill.Width=(w-32)*Math.Max(0,Math.Min(1,ratio));
-                }catch{}finally{infoBusy=false;}
+                    showPosition(snapshot);
+                }catch{if(!infoClosed&&revision==timelineRevision){latest=null;seekTrack.Cancel();showPosition(null);}}
+                finally{infoBusy=false;}
+            };
+            seekTrack.Started+=()=>dragSnapshot=latest;
+            seekTrack.Previewed+=fraction=>{
+                if(dragSnapshot!=null&&dragSnapshot.Duration.HasValue)nowText.Text=timeText(TimeSpan.FromSeconds(fraction*dragSnapshot.Duration.Value.TotalSeconds));
+            };
+            seekTrack.Cancelled+=()=>{dragSnapshot=null;if(!infoClosed)showPosition(latest);};
+            seekTrack.Committed+=async fraction=>{
+                var expected=dragSnapshot;dragSnapshot=null;
+                if(infoClosed||seekBusy||expected==null||!expected.CanSeek||latest==null||!expected.SameTrack(latest)){if(!infoClosed)showPosition(latest);return;}
+                seekTrack.Pending=seekBusy=true;++timelineRevision;
+                // Restore the last real position while the player handles the request.
+                showPosition(latest);
+                bool accepted=false;
+                try{
+                    double seconds=fraction*expected.Duration.Value.TotalSeconds;
+                    accepted=await System.Threading.Tasks.Task.Run(()=>MediaSessionAssist.TrySeek(expected,seconds));
+                }catch{}finally{seekTrack.Pending=seekBusy=false;}
+                if(infoClosed)return;
+                showPosition(latest);
+                refreshInfo();
+                if(!accepted)seekTrack.ToolTip=Art.English?"The player did not accept the seek request":"Плеер не подтвердил перемотку";
             };
             infoPoll=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(1200)};
             infoPoll.Tick+=(s,e)=>refreshInfo();
-            menu.Closed+=(s,e)=>{infoClosed=true;infoPoll.Stop();};
+            menu.Closed+=(s,e)=>{infoClosed=true;++timelineRevision;seekTrack.Cancel();infoPoll.Stop();};
             var endpoint=volume;
             track.Changed+=v=>{
                 try{endpoint.Set(v);percent.Text=Math.Round(v*100)+"%";}

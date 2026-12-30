@@ -100,7 +100,9 @@ partial class Dock {
     }
     static Border NoticeBadge(out TextBlock t){
         t=Art.Txt("",10,"FFFFFF",true);t.TextAlignment=TextAlignment.Center;
-        return new Border{Child=t,MinWidth=16,Height=16,CornerRadius=new CornerRadius(8),Padding=new Thickness(3,0,3,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,1,1,0),Background=Art.Grad(55,"FC7798","D8446E"),IsHitTestVisible=false,Visibility=Visibility.Collapsed};
+        // A badge has its own dark pink surface, independent of the theme.
+        t.Foreground=Art.B("FFFFFF");
+        return new Border{Child=t,MinWidth=16,Height=16,CornerRadius=new CornerRadius(8),Padding=new Thickness(3,0,3,0),HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Top,Margin=new Thickness(0,1,1,0),Background=Art.Grad(55,"B72757","A8153D"),IsHitTestVisible=false,Visibility=Visibility.Collapsed};
     }
     FrameworkElement NotificationTile(int h,bool small){
         var g=new Grid{Width=spacing,Height=h};g.Children.Add(Art.Glyph("\uEA8F",small?19:23));
@@ -577,9 +579,15 @@ partial class Dock {
         }
     }
     async void RefreshNotices(bool request){
-        if(noticesBusy||closing||(!pref.NotificationIsland&&!pref.SecurityIsland))return;
+        if(noticesBusy||closing)return;
+        if(!pref.NotificationIsland){
+            notices=new KaplyaNotifications.State("disabled");
+            if(pref.SecurityIsland)notices.Security=KaplyaNotifications.SecurityHealth();
+            PaintNoticeBadges();
+            return;
+        }
         noticesBusy=true;
-        try{var n=await KaplyaNotifications.Read(request);if(closing)return;bool pulse=n.Count>notices.Count;notices=n;PaintNoticeBadges();
+        try{var n=await KaplyaNotifications.Read(request);if(closing||!pref.NotificationIsland)return;bool pulse=n.Count>notices.Count;notices=n;PaintNoticeBadges();
             if(pulse&&!pref.QuietNotifications&&pref.Motion&&bellBadge!=null)bellBadge.BeginAnimation(UIElement.OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.45,1,TimeSpan.FromMilliseconds(300)){AutoReverse=true,RepeatBehavior=new System.Windows.Media.Animation.RepeatBehavior(2)});
             if(page=="notifications"&&panel!=null)DrawNoticePanel(false);
         }catch{}finally{noticesBusy=false;}

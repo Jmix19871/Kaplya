@@ -38,44 +38,76 @@ static class Check {
         public int Count;
         public void Report(long n){Count++;Console.WriteLine("download "+n);}
     }
-    static void TestRelease(string hash){
-        var v=new Version(4,7,19,0);
-        string legacy="version=4.7.19\nurl="+UpdatePackage.Repo+"tag/v4.7.19";
-        string full=legacy+"\nmsi_url="+UpdatePackage.Link(v)+"\nsha256="+hash;
-        if(Dock.ParseRelease(UpdatePackage.Feed,legacy).Msi!=null||Dock.ParseRelease("https://example.org/update.txt",full).Msi!=null)
-            throw new Exception("Legacy or custom manifest");
-        foreach(var bad in new[]{legacy+"\nsha256="+hash,legacy+"\nmsi_url="+UpdatePackage.Link(v),full+"\nversion=4.7.20",
-            full.Replace("github.com/","github.com.example.org/"),full.Replace("/Kaplya/releases/download","/Other/releases/download"),
-            full.Replace("https://","http://"),full.Replace("x64.msi","x64.msi?redirect=evil"),full.Replace(hash,"abc")}){
+    static void TestRelease(string manifest,string package){
+        string full=File.ReadAllText(manifest);
+        var offer=Dock.ParseRelease(UpdatePackage.Feed,full);
+        var v=typeof(Check).Assembly.GetName().Version;
+        if(offer.Version!=v||offer.Msi!=UpdatePackage.Link(v)||offer.Signature==null)throw new Exception("Invalid release");
+        var hash=offer.Hash;
+        var legacy="version="+v.ToString(3)+"\nurl="+offer.Url;
+        if(Dock.ParseRelease(UpdatePackage.Feed,legacy).Msi!=null||Dock.ParseRelease("https://example.org/",full).Msi!=null)throw new Exception("Untrusted installer");
+        var next=new Version(v.Major,v.Minor,v.Build+1,0);
+        if(UpdatePackage.Authentic(next,hash,offer.Signature))throw new Exception("Wrong version accepted");
+        foreach(var bad in new[]{full.Replace("signature=","missing=").Replace(v.ToString(3),next.ToString(3)),
+            full.Replace("signature=","signature=0"),full.Replace(hash,new string('A',64)),
+            full+"\nversion=4.7.20",full.Replace("github.com/","github.com.example.org/"),
+            full.Replace("/Kaplya/releases/download","/Other/releases/download"),full.Replace("https://","http://"),
+            full.Replace("x64.msi","x64.msi?redirect=evil"),full.Replace(hash,"abc")}){
             try{Dock.ParseRelease(UpdatePackage.Feed,bad);throw new Exception("Bad manifest accepted");}catch(InvalidDataException){}
         }
         foreach(string host in new[]{"evil.com","release-assets.githubusercontent.com.invalid","release-assets.githubusercontent.com:9443","test@release-assets.githubusercontent.com"})
             if(Dock.AssetRedirect(new Uri("https://"+host+"/github-production-release-asset/a")))throw new Exception("Bad redirect");
-        Console.WriteLine("Manifest and redirect tests PASS");
-        using(var update=new Dock.PendingUpdate(Dock.ParseRelease(UpdatePackage.Feed,full))){
-            var count=new Counter();
-            update.Download(count,System.Threading.CancellationToken.None).GetAwaiter().GetResult();
-            if(count.Count==0)throw new Exception("No progress");
-            Console.WriteLine("Official GitHub MSI + SHA-256 + identity PASS");
-            using(var rejected=new Dock.PendingUpdate(update.Offer)){
-                File.Copy(update.FileName,rejected.FileName);
-                try{using(UpdatePackage.LockVerified(rejected.FileName,new Version(4,7,20,0),hash))throw new Exception("Wrong version accepted");}
-                catch(InvalidDataException){}
-                File.AppendAllText(rejected.FileName,"changed");
-                try{rejected.Validate();throw new Exception("Corrupt file accepted");}catch(InvalidDataException){}
-            }
-            Console.WriteLine("Bad hash and wrong version rejected");
+        using(var update=new Dock.PendingUpdate(offer)){
+            File.Copy(package,update.FileName);update.Validate();
+            if(System.Reflection.AssemblyName.GetAssemblyName(update.Launcher).Version!=v)throw new Exception("Launcher version");
         }
+        using(var rejected=new Dock.PendingUpdate(offer)){
+            File.Copy(package,rejected.FileName);
+            File.AppendAllText(rejected.FileName,"changed");
+            try{rejected.Validate();throw new Exception("Corrupt file accepted");}catch(InvalidDataException){}
+        }
+        Console.WriteLine("Offline package, signature, launcher, redirects and negative tests PASS");
+    }
+    static double InkLuminance(Color c){
+        Func<byte,double> linear=b=>{double x=b/255.0;return x<=.04045?x/12.92:Math.Pow((x+.055)/1.055,2.4);};
+        return .2126*linear(c.R)+.7152*linear(c.G)+.0722*linear(c.B);
+    }
+    static Color Over(Color fg,Color bg){
+        double a=fg.A/255.0;
+        return Color.FromRgb((byte)Math.Round(fg.R*a+bg.R*(1-a)),(byte)Math.Round(fg.G*a+bg.G*(1-a)),(byte)Math.Round(fg.B*a+bg.B*(1-a)));
+    }
+    static void CheckLightGlass(){
+        if(SystemParameters.HighContrast){Console.WriteLine("Glass palette test skipped: OS high contrast");return;}
+        bool saved=Art.LightTheme;
+        try{
+            string[] inks={"FFFFFF","C6DFEE","D1E6F3","ACFFFF","8EEBFF","C1A8FF","9AF6CE","FFB6C5","B8CCD7","E6FAFF"};
+            foreach(bool light in new[]{true,false}){
+                Art.LightTheme=light;double min=Double.PositiveInfinity;
+                foreach(bool dock in new[]{false,true})
+                    foreach(int tone in new[]{0,1,2})
+                        foreach(Color backdrop in new[]{Colors.Black,Colors.White,Colors.Red,Colors.Blue,Colors.Lime})
+                            foreach(string ink in inks){
+                                Color fg=Art.TextB(ink).Color;
+                                Color bg=Over(Art.GlassTint(dock,tone),backdrop);
+                                double a=InkLuminance(bg),b=InkLuminance(fg);
+                                double ratio=(Math.Max(a,b)+.05)/(Math.Min(a,b)+.05);
+                                if(fg.A!=255||ratio<4.5)throw new Exception("Glass contrast "+light+" "+ink+" "+ratio);
+                                min=Math.Min(min,ratio);
+                            }
+                Console.WriteLine((light?"LIGHT":"DARK")+" GLASS PALETTE PASS: min base contrast "+min.ToString("F2"));
+            }
+        }finally{Art.LightTheme=saved;}
     }
     [STAThread]static void Main(string[] args){
+        if(args.Contains("light-glass-test")){CheckLightGlass();return;}
         if(args.Length==2&&args[0]=="--taskbar-session"){Environment.ExitCode=TaskbarSession.Watch(int.Parse(args[1]));return;}
         if(args.Length==3&&args[0]=="--glass-session"){Environment.ExitCode=GlassSession.Run(args);return;}
         if(args.Length==3&&args[0]=="msi-test"){
-            try{using(UpdatePackage.LockVerified(args[1],new Version(4,7,19,0),args[2]))Console.WriteLine("Local MSI OK");}
+            try{using(UpdatePackage.LockVerified(args[1],typeof(Check).Assembly.GetName().Version,args[2],File.ReadAllText(args[1]+".sig").Trim()))Console.WriteLine("Local MSI OK");}
             catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
         }
-        if(args.Length==2&&args[0]=="update-test"){
-            try{TestRelease(args[1]);}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
+        if(args.Length==3&&args[0]=="update-test"){
+            try{TestRelease(args[1],args[2]);}catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
         }
         if(args.Contains("spectrum-test")){MusicSpectrumSource.CheckSilence();return;}
         if(args.Contains("feed-test")){
@@ -84,13 +116,18 @@ static class Check {
                 throw new Exception("Missing embedded HTTPS feed");
             string dir=Directory.CreateDirectory(Path.GetFullPath("feed-test-"+Guid.NewGuid().ToString("N"))).FullName;
             string file=Path.Combine(dir,"preferences.txt");
+            var fresh=new Prefs();fresh.UseTestFile(file);fresh.DefaultPrivacyForNewProfile();
+            if(fresh.MusicVisualizer||fresh.NotificationIsland||fresh.Optics)throw new Exception("Privacy defaults");
             foreach(string custom in new string[]{null,"https://example.org/updates.txt",""}){
                 File.WriteAllText(file,"no-autostart\n"+(custom==null?"":"update-feed="+custom+"\n"));
-                var before=new Prefs();before.UseTestFile(file);before.Read();
+                File.AppendAllText(file,"dot-url=https://example.org/?secret=demo\n");
+                File.Copy(file,file+".bak",true);
+                var before=new Prefs();before.UseTestFile(file);before.Read();before.SecureOldUrls();
+                foreach(string path in new[]{file,file+".bak"})if(File.ReadAllText(path).Contains("example.org"))throw new Exception("URL migration");
                 if(before.UpdateFeed!=(custom??feed)||before.LaunchAtLogin)throw new Exception("Feed migration");
                 before.Save();
                 var after=new Prefs();after.UseTestFile(file);after.Read();
-                if(after.UpdateFeed!=before.UpdateFeed||after.LaunchAtLogin)throw new Exception("Feed persistence");
+                if(after.DotUrl!="https://example.org/?secret=demo"||after.UpdateFeed!=before.UpdateFeed||after.LaunchAtLogin)throw new Exception("Feed persistence");
             }
             Console.WriteLine("Default, custom and disabled feed preferences OK");return;
         }

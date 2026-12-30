@@ -33,7 +33,23 @@ internal static class UpdatePackage {
         }finally{if(record!=0)MsiCloseHandle(record);if(view!=0)MsiCloseHandle(view);}
     }
     static string Property(uint db,string key){return Read(db,"SELECT `Value` FROM `Property` WHERE `Property`='"+key+"'");}
-    internal static FileStream LockVerified(string path,Version v,string hash){
+    // The signature binds the application, architecture, exact version and MSI digest.
+    internal static bool Authentic(Version v,string hash,string signature){
+        if(v==null||v.Build<0||v.Revision>0||!ValidHash(hash)||signature==null||signature.Length!=512)return false;
+        try{
+            var data=Encoding.ASCII.GetBytes("Kaplya/MSI/x64/v1\n"+v.ToString(3)+"\n"+hash.ToUpperInvariant());
+            using(var stream=typeof(UpdatePackage).Assembly.GetManifestResourceStream("Kaplya.ReleaseKey")){
+                if(stream==null)return false;
+                using(var reader=new StreamReader(stream,Encoding.ASCII))
+                using(var key=CngKey.Import(Convert.FromBase64String(reader.ReadToEnd().Trim()),CngKeyBlobFormat.GenericPublicBlob))
+                using(var rsa=new RSACng(key)){
+                    return rsa.KeySize==3072&&rsa.VerifyData(data,Convert.FromBase64String(signature),HashAlgorithmName.SHA256,RSASignaturePadding.Pss);
+                }
+            }
+        }catch(FormatException){return false;}catch(CryptographicException){return false;}
+    }
+    internal static FileStream LockVerified(string path,Version v,string hash,string signature){
+        if(!Authentic(v,hash,signature))throw new InvalidDataException("Invalid Kaplya release signature.");
         if(!ValidHash(hash)||v.Build<0||v.Revision!=0||v.Major>255||v.Minor>255||v.Build>65535||
            (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException("Invalid package.");
         var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read);

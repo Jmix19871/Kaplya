@@ -111,6 +111,7 @@ partial class Dock {
         if(!fromMovement&&(p-islandDown).Length>10){armedIsland=-1;return;}
         int chosen=armedIsland;armedIsland=-1;
         CancelConnectivityClicks();
+        CancelHardwareClick();
         try{
             Dismiss();SizeFor(true,true);
             var g=currentIslands[chosen];

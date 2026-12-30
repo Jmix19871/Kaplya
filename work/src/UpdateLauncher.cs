@@ -11,14 +11,14 @@ static class UpdateLauncher {
         bool en=false;
         try{
             var fields=(Console.ReadLine()??"").Split('|');
-            if(fields.Length!=5)return 2;
+            if(fields.Length!=6)return 2;
             en=fields[4]=="en";
             int pid=Int32.Parse(fields[0]);
             var current=Version.Parse(fields[1]);var target=Version.Parse(fields[2]);
-            if(target<=current)return 2;
+            if(current!=typeof(UpdateLauncher).Assembly.GetName().Version||target<=current)return 2;
             string dir=AppDomain.CurrentDomain.BaseDirectory;
             string msi=Path.Combine(dir,UpdatePackage.Name(target));
-            using(var package=UpdatePackage.LockVerified(msi,target,fields[3])){
+            using(var package=UpdatePackage.LockVerified(msi,target,fields[3],fields[5])){
                 Process parent=null;
                 try{parent=Process.GetProcessById(pid);}catch(ArgumentException){}
                 if(parent!=null)using(parent){if(!parent.WaitForExit(20000))throw new TimeoutException();}

@@ -15,7 +15,7 @@ using System.Text;
 partial class Dock {
     internal sealed class ReleaseOffer {
         internal Version Version;
-        internal string Url,Msi,Hash,Source;
+        internal string Url,Msi,Hash,Source,Signature;
     }
     static string U(string ru,string en){return Art.English?en:ru;}
     internal static ReleaseOffer ParseRelease(string source,string raw){
@@ -31,13 +31,26 @@ partial class Dock {
            !fields.TryGetValue("url",out string page)||!ReleaseHttps(page))
             throw new InvalidDataException(Art.L("Некорректное описание версии."));
         var offer=new ReleaseOffer{Source=source,Url=page,Version=new Version(v.Major,v.Minor,Math.Max(0,v.Build),Math.Max(0,v.Revision))};
-        if(!fields.ContainsKey("msi_url")&&!fields.ContainsKey("sha256"))return offer;
+        if(!fields.ContainsKey("msi_url")&&!fields.ContainsKey("sha256")){
+            if(source==UpdatePackage.Feed&&page!=UpdatePackage.Repo+"tag/v"+offer.Version.ToString(3))
+                throw new InvalidDataException("Invalid release link.");
+            return offer;
+        }
         if(!fields.TryGetValue("msi_url",out string download)||!fields.TryGetValue("sha256",out string hash)||
            !UpdatePackage.ValidHash(hash)||v.Build<0||v.Revision>0||v.Major>255||v.Minor>255||v.Build>65535||
            download!=UpdatePackage.Link(v)||page!=UpdatePackage.Repo+"tag/v"+v.ToString(3))
             throw new InvalidDataException(U("Недопустимый адрес или SHA-256 релиза.","Invalid release URL or SHA-256."));
         // A custom feed cannot authorize an installation, even if it supplies a hash.
-        if(source==UpdatePackage.Feed){offer.Msi=download;offer.Hash=hash;}
+        if(source==UpdatePackage.Feed){
+            if(!fields.TryGetValue("signature",out string sig)){
+                // Old, already superseded manifests are readable, never installable.
+                if(offer.Version<=KaplyaVersion)return offer;
+                throw new InvalidDataException(U("Нет подписи обновления.","Missing update signature."));
+            }
+            if(!UpdatePackage.Authentic(offer.Version,hash,sig))
+                throw new InvalidDataException(U("Подпись обновления недействительна.","Invalid update signature."));
+            offer.Msi=download;offer.Hash=hash;offer.Signature=sig;
+        }
         return offer;
     }
     internal static bool AssetRedirect(Uri u){
@@ -46,7 +59,7 @@ partial class Dock {
             u.AbsolutePath.StartsWith("/github-production-release-asset/",StringComparison.Ordinal);
     }
     static async Task Fetch(ReleaseOffer offer,string path,IProgress<long> progress,CancellationToken cancel){
-        if(offer.Source!=UpdatePackage.Feed||offer.Msi!=UpdatePackage.Link(offer.Version)||!UpdatePackage.ValidHash(offer.Hash))
+        if(offer.Source!=UpdatePackage.Feed||offer.Msi!=UpdatePackage.Link(offer.Version)||!UpdatePackage.Authentic(offer.Version,offer.Hash,offer.Signature))
             throw new InvalidDataException("Untrusted release.");
         using(var handler=new HttpClientHandler{UseCookies=false,AllowAutoRedirect=false,SslProtocols=System.Security.Authentication.SslProtocols.Tls12})
         using(var client=new HttpClient(handler))
@@ -122,7 +135,7 @@ partial class Dock {
             Validate();
         }
         internal void Validate(){
-            locked=UpdatePackage.LockVerified(FileName,Offer.Version,Offer.Hash);
+            locked=UpdatePackage.LockVerified(FileName,Offer.Version,Offer.Hash,Offer.Signature);
             using(var data=Assembly.GetExecutingAssembly().GetManifestResourceStream("Kaplya.UpdateLauncher.exe")){
                 using(var output=new FileStream(Launcher,FileMode.CreateNew,FileAccess.Write,FileShare.None))data.CopyTo(output);
                 worker=File.Open(Launcher,FileMode.Open,FileAccess.Read,FileShare.Read);
@@ -133,7 +146,7 @@ partial class Dock {
         internal void Launch(Version current){
             if(locked==null||worker==null||Offer.Version<=current||TaskbarSession.Pending)throw new InvalidOperationException(U("Не удалось подготовить обновление.","Update not ready."));
             using(var p=Process.Start(new ProcessStartInfo(Launcher){UseShellExecute=false,RedirectStandardInput=true,CreateNoWindow=true,WorkingDirectory=Dir})){
-                using(var input=p.StandardInput)input.WriteLine(Process.GetCurrentProcess().Id+"|"+current+"|"+Offer.Version+"|"+Offer.Hash+"|"+(Art.English?"en":"ru"));
+                using(var input=p.StandardInput)input.WriteLine(Process.GetCurrentProcess().Id+"|"+current+"|"+Offer.Version+"|"+Offer.Hash+"|"+(Art.English?"en":"ru")+"|"+Offer.Signature);
                 started=true;
             }
         }
@@ -154,7 +167,12 @@ partial class Dock {
     }
     async Task ApplyOffer(ReleaseOffer offer,GlassWindow owner,TextBlock state,ProgressBar bar,Button check,Button update){
         if(updating||offer==null||offer.Source!=pref.UpdateFeed||offer.Version<=KaplyaVersion)return;
-        if(offer.Msi==null){Run(offer.Url);return;}
+        if(offer.Msi==null){
+            var address=new Uri(offer.Url);
+            if(MessageBox.Show(owner,U("Нет подписанного пакета. Открыть сайт в браузере?\n","No signed package. Open the website in a browser?\n")+address.GetLeftPart(UriPartial.Authority),
+                "Kaplya",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)Run(offer.Url);
+            return;
+        }
         dialog=true;updating=true;check.IsEnabled=update.IsEnabled=false;
         PendingUpdate pending=null;
         using(var cancel=new CancellationTokenSource()){

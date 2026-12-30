@@ -47,7 +47,7 @@ partial class Dock
         StackPanel Card(string title,string symbol){
             var frame=new Border{
                 Margin=new Thickness(4),CornerRadius=new CornerRadius(19),
-                Background=Art.B("17FFFFFF"),BorderBrush=Art.B("35D7F6FF"),BorderThickness=new Thickness(1)
+                Background=Art.B(Art.LightTheme?"35FFFFFF":"17FFFFFF"),BorderBrush=Art.B(Art.LightTheme?"658EB6CC":"35D7F6FF"),BorderThickness=new Thickness(1)
             };
             var stack=new StackPanel{Width=372,Margin=new Thickness(1,7,1,8),VerticalAlignment=VerticalAlignment.Top};
             frame.Child=stack;grid.Children.Add(frame);
@@ -57,7 +57,7 @@ partial class Dock
             return stack;
         }
         void Caption(StackPanel stack,string label){
-            var t=Art.Txt(label,12,"C6DFEE",true);t.Margin=new Thickness(9,7,4,3);stack.Children.Add(t);
+            var t=Art.Txt(label,13,"C6DFEE",true);t.Margin=new Thickness(9,7,4,3);stack.Children.Add(t);
         }
         StackPanel Line(StackPanel stack){
             var r=Art.Row();r.Margin=new Thickness(0,1,0,1);stack.Children.Add(r);return r;
@@ -110,6 +110,10 @@ partial class Dock
         Toggle(a,Art.L("Безопасность Windows"),pref.SecurityIsland,()=>pref.SecurityIsland=!pref.SecurityIsland);
         Toggle(a,Art.English?"Wi-Fi and Bluetooth":"Wi-Fi и Bluetooth",pref.ConnectivityIsland,()=>pref.ConnectivityIsland=!pref.ConnectivityIsland);
 
+        a.Children.Add(Option(Art.English?"Privacy and local processing":"Конфиденциальность","\uE72E",372,()=>MessageBox.Show(Art.English?
+            "The dock uses local window titles and icons. The music island analyzes speaker output. Badges use notification counts with Windows permission. Refraction samples pixels near the pointer in memory. Turn off these features here. Enter Wi-Fi passwords only in Windows.":
+            "Панель использует названия и значки открытых окон. Музыкальный островок анализирует звук на выходе. Метки используют счётчики уведомлений с разрешения Windows. Преломление обрабатывает в памяти область экрана под курсором. Эти функции можно отключить здесь. Вводите пароли Wi-Fi только в Windows.","Kaplya"),false,44));
+
         // 2. Existing Windows glass settings; no system behavior is rewritten.
         var b=Card(Art.L("Жидкое стекло Windows"),"\uE81E");
         Caption(b,Art.L("Прозрачность Windows и панели"));
@@ -148,9 +152,12 @@ partial class Dock
         c.Children.Add(Option(Art.L("Параметры Windows"),"\uE713",372,()=>Run("ms-settings:"),false,44));
         var rule=new Border{Background=Art.B("30FFFFFF"),Height=1,Margin=new Thickness(12,10,12,10)};c.Children.Add(rule);
         Caption(c,Art.L("Как пользоваться"));
-        var hint=Art.Txt(Art.L("ПКМ по ярлыку — закрепить или убрать. Перетаскивание ярлыка меняет его позицию. Чтобы переместить целый островок, удерживай ЛКМ 0,5 с и перетащи; для группы ярлыков удерживай кнопку «…». Порядок сохраняется; сброс — кнопка ниже. Один клик по спектру — громкость; два — играющее приложение. Двойной клик по колокольчику — уведомления Windows."),12,"D1E6F3");
+        var hint=Art.Txt(Art.L("ПКМ по ярлыку — закрепить или убрать. Перетаскивание ярлыка меняет его позицию. Чтобы переместить целый островок, удерживай ЛКМ 0,5 с и перетащи; для группы ярлыков удерживай кнопку «…». Порядок сохраняется; сброс — кнопка ниже. Один клик по спектру — громкость; два — играющее приложение. Двойной клик по колокольчику — уведомления Windows."),13,"D1E6F3");
         hint.Width=340;hint.TextWrapping=TextWrapping.Wrap;hint.TextTrimming=TextTrimming.None;hint.Margin=new Thickness(10,4,10,10);
         c.Children.Add(hint);
+        var hardwareHint=Art.Txt(Art.English?"Double-click the CPU / RAM / GPU island to open Windows Task Manager.":"Дважды нажми на островок CPU / RAM / GPU, чтобы открыть Диспетчер задач Windows.",13,"D1E6F3");
+        hardwareHint.Width=340;hardwareHint.TextWrapping=TextWrapping.Wrap;hardwareHint.TextTrimming=TextTrimming.None;hardwareHint.Margin=new Thickness(10,0,10,10);
+        c.Children.Add(hardwareHint);
         c.Children.Add(Option(Art.L("Сбросить порядок островков"),"",372,()=>Change(()=>pref.IslandOrder.Clear()),false,40));
         AddUpdateCard(c);
         c.Children.Add(Option(Art.L("Выйти из Капли"),"\uE7E8",372,()=>{Dismiss();Close();},false,44));
