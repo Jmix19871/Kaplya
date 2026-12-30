@@ -17,8 +17,8 @@ internal sealed class MusicSpectrumView : FrameworkElement
     public Action VolumeRequested;
     public Action SourceRequested;
     readonly double[] displayed = new double[16];
-    readonly Brush ink = new SolidColorBrush(Color.FromArgb(230,230,250,255));
-    readonly Brush quiet = new SolidColorBrush(Color.FromArgb(100,205,237,255));
+    readonly Brush ink = Art.TextB("E6FAFF");
+    readonly Brush quiet = Art.B(Art.LightTheme&&!SystemParameters.HighContrast?"B2295672":"64CDEDFF");
     bool attached;
     public MusicSpectrumView()
     {

@@ -67,11 +67,42 @@ static class Check {
             Console.WriteLine("Bad hash and wrong version rejected");
         }
     }
+    static double InkLuminance(Color c){
+        Func<byte,double> linear=b=>{double x=b/255.0;return x<=.04045?x/12.92:Math.Pow((x+.055)/1.055,2.4);};
+        return .2126*linear(c.R)+.7152*linear(c.G)+.0722*linear(c.B);
+    }
+    static Color Over(Color fg,Color bg){
+        double a=fg.A/255.0;
+        return Color.FromRgb((byte)Math.Round(fg.R*a+bg.R*(1-a)),(byte)Math.Round(fg.G*a+bg.G*(1-a)),(byte)Math.Round(fg.B*a+bg.B*(1-a)));
+    }
+    static void CheckLightGlass(){
+        if(SystemParameters.HighContrast){Console.WriteLine("Glass palette test skipped: OS high contrast");return;}
+        bool saved=Art.LightTheme;
+        try{
+            string[] inks={"FFFFFF","C6DFEE","D1E6F3","ACFFFF","8EEBFF","C1A8FF","9AF6CE","FFB6C5","B8CCD7","E6FAFF"};
+            foreach(bool light in new[]{true,false}){
+                Art.LightTheme=light;double min=Double.PositiveInfinity;
+                foreach(bool dock in new[]{false,true})
+                    foreach(int tone in new[]{0,1,2})
+                        foreach(Color backdrop in new[]{Colors.Black,Colors.White,Colors.Red,Colors.Blue,Colors.Lime})
+                            foreach(string ink in inks){
+                                Color fg=Art.TextB(ink).Color;
+                                Color bg=Over(Art.GlassTint(dock,tone),backdrop);
+                                double a=InkLuminance(bg),b=InkLuminance(fg);
+                                double ratio=(Math.Max(a,b)+.05)/(Math.Min(a,b)+.05);
+                                if(fg.A!=255||ratio<4.5)throw new Exception("Glass contrast "+light+" "+ink+" "+ratio);
+                                min=Math.Min(min,ratio);
+                            }
+                Console.WriteLine((light?"LIGHT":"DARK")+" GLASS PALETTE PASS: min base contrast "+min.ToString("F2"));
+            }
+        }finally{Art.LightTheme=saved;}
+    }
     [STAThread]static void Main(string[] args){
+        if(args.Contains("light-glass-test")){CheckLightGlass();return;}
         if(args.Length==2&&args[0]=="--taskbar-session"){Environment.ExitCode=TaskbarSession.Watch(int.Parse(args[1]));return;}
         if(args.Length==3&&args[0]=="--glass-session"){Environment.ExitCode=GlassSession.Run(args);return;}
         if(args.Length==3&&args[0]=="msi-test"){
-            try{using(UpdatePackage.LockVerified(args[1],new Version(4,7,19,0),args[2]))Console.WriteLine("Local MSI OK");}
+            try{using(UpdatePackage.LockVerified(args[1],typeof(Check).Assembly.GetName().Version,args[2]))Console.WriteLine("Local MSI OK");}
             catch(Exception e){Console.Error.WriteLine(e);Environment.ExitCode=4;}return;
         }
         if(args.Length==2&&args[0]=="update-test"){

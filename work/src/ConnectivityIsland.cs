@@ -325,6 +325,70 @@ internal static class KaplyaConnectivity {
         return null;
     }
     static object Prop(Type type,object obj,string name){var p=type==null?null:type.GetProperty(name);return p==null||obj==null?null:p.GetValue(obj,null);}
+    // Windows' own connectivity classification (NCSI), not reachability of a guessed host.
+    // Level: -1 unavailable/unknown, 0 disconnected, 1 local only, 2 limited, 3 internet.
+    internal sealed class NetworkStatus {
+        public int Level=-1;
+        // 6 Ethernet; 71 IEEE 802.11; zero means Windows did not expose an interface type.
+        public uint InterfaceType;
+    }
+    static NetworkStatus ConnectionStatus(Type profileType,object profile){
+        if(profile==null||profileType==null)return new NetworkStatus();
+        var method=profileType.GetMethod("GetNetworkConnectivityLevel",Type.EmptyTypes);
+        if(method==null)return new NetworkStatus();
+        object value=method.Invoke(profile,null);if(value==null)return new NetworkStatus();
+        int level=Convert.ToInt32(value);
+        if(level<0||level>3)return new NetworkStatus();
+        var state=new NetworkStatus{Level=level};
+        if(level>0)try{
+            var adapter=Prop(profileType,profile,"NetworkAdapter");
+            var adapterType=Rt("Windows.Networking.Connectivity.NetworkAdapter");
+            var kind=Prop(adapterType,adapter,"IanaInterfaceType");
+            if(kind!=null)state.InterfaceType=Convert.ToUInt32(kind);
+            if(state.InterfaceType==0&&Equals(Prop(profileType,profile,"IsWlanConnectionProfile"),true))state.InterfaceType=71;
+        }catch{}
+        return state;
+    }
+    internal static NetworkStatus ReadNetworkStatus(){
+        try{
+            var info=Rt("Windows.Networking.Connectivity.NetworkInformation");
+            var profileType=Rt("Windows.Networking.Connectivity.ConnectionProfile");
+            if(info!=null&&profileType!=null){
+                var preferredMethod=info.GetMethod("GetInternetConnectionProfile",Type.EmptyTypes);
+                if(preferredMethod!=null){
+                    var preferred=preferredMethod.Invoke(null,null);
+                    if(preferred!=null){
+                        var state=ConnectionStatus(profileType,preferred);
+                        if(state.Level>0)return state;
+                    }
+                }
+                var allMethod=info.GetMethod("GetConnectionProfiles",Type.EmptyTypes);
+                var profiles=allMethod==null?null:allMethod.Invoke(null,null) as IEnumerable;
+                if(profiles!=null){
+                    var best=new NetworkStatus{Level=0};bool unknown=false;
+                    foreach(var profile in profiles)try{
+                        var state=ConnectionStatus(profileType,profile);
+                        if(state.Level<0){unknown=true;continue;}
+                        if(state.Level>best.Level)best=state;
+                    }catch{unknown=true;}
+                    if(best.Level==3||(!unknown&&best.Level>=0))return best;
+                }
+            }
+        }catch(Exception e){Debug.WriteLine("Kaplya network profile: "+e.GetType().Name);}
+        // Unpackaged desktop applications can also read INetworkListManager.
+        // Its aggregate result does not identify the active adapter, so do not guess Ethernet/Wi-Fi.
+        object manager=null;
+        try{
+            var type=Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
+            manager=Activator.CreateInstance(type);
+            if(Equals(type.InvokeMember("IsConnectedToInternet",BindingFlags.GetProperty,null,manager,null),true))
+                return new NetworkStatus{Level=3};
+            var local=type.InvokeMember("IsConnected",BindingFlags.GetProperty,null,manager,null);
+            if(local is bool)return new NetworkStatus{Level=(bool)local?1:0};
+        }catch(Exception e){Debug.WriteLine("Kaplya network manager: "+e.GetType().Name);}
+        finally{try{if(manager!=null&&Marshal.IsComObject(manager))Marshal.ReleaseComObject(manager);}catch{}}
+        return new NetworkStatus();
+    }
     static object Bag(object bag,string key){
         if(bag==null)return null;
         try{var dict=bag as IReadOnlyDictionary<string,object>;object v;if(dict!=null&&dict.TryGetValue(key,out v))return v;}catch{}
@@ -538,6 +602,61 @@ partial class Dock {
     DateTime wifiAt=DateTime.MinValue,btAt=DateTime.MinValue,btListAt=DateTime.MinValue;
     static string Conn(string ru,string en){return Art.English?en:ru;}
     static string Charge(int? value){return value.HasValue?value.Value.ToString()+"%":"";}
+    // Independent of the Bluetooth/Wi-Fi tools preference: network status belongs to the right tray.
+    readonly DispatcherTimer networkPoll=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
+    KaplyaConnectivity.NetworkStatus networkState=new KaplyaConnectivity.NetworkStatus();
+    DateTime networkAt=DateTime.MinValue;
+    bool networkBusy;
+    Button networkButton;
+    TextBlock networkIcon;
+    static string NetworkGlyph(KaplyaConnectivity.NetworkStatus state){
+        if(state.Level<0)return "\uE897"; // unknown, not offline
+        if(state.Level<3)return "\uE774"; // Windows-style globe for offline/limited
+        if(state.InterfaceType==6)return "\uE839"; // monitor + Ethernet plug
+        if(state.InterfaceType==71)return "\uE701"; // Wi-Fi
+        return "\uE703"; // connected, transport unspecified
+    }
+    static string NetworkHint(KaplyaConnectivity.NetworkStatus state){
+        var transport=state.InterfaceType==6?"Ethernet":state.InterfaceType==71?"Wi-Fi":Conn("Сеть","Network");
+        switch(state.Level){
+            case 3:return transport+" · "+Conn("Есть доступ к Интернету","Internet access");
+            case 2:return transport+" · "+Conn("Ограниченный доступ к Интернету","Limited Internet access");
+            case 1:return transport+" · "+Conn("Без доступа к Интернету","No Internet access");
+            case 0:return Conn("Нет подключения к сети","Not connected");
+            default:return Conn("Состояние сети недоступно","Network status unknown");
+        }
+    }
+    void PaintNetworkStatus(){
+        if(networkButton==null||networkIcon==null)return;
+        var state=networkState;
+        if(networkAt==DateTime.MinValue||DateTime.UtcNow-networkAt>TimeSpan.FromSeconds(12))state=new KaplyaConnectivity.NetworkStatus();
+        networkIcon.Text=NetworkGlyph(state);
+        networkIcon.Foreground=Art.TextB(state.Level==3?"F8FCFF":state.Level==2||state.Level==1?"FFC58B":"B8CCD7");
+        string hint=NetworkHint(state);
+        if(!Equals(networkButton.ToolTip,hint)){networkButton.ToolTip=hint;System.Windows.Automation.AutomationProperties.SetName(networkButton,hint);}
+    }
+    async void SampleNetworkStatus(){
+        if(closing||connectivityClosed||networkButton==null||!networkButton.IsLoaded)return;
+        PaintNetworkStatus();if(networkBusy)return;
+        networkBusy=true;
+        try{
+            var value=await Task.Run(()=>KaplyaConnectivity.ReadNetworkStatus());
+            if(!closing&&!connectivityClosed){networkState=value;networkAt=DateTime.UtcNow;PaintNetworkStatus();}
+        }catch{
+            if(!closing&&!connectivityClosed){networkState=new KaplyaConnectivity.NetworkStatus();networkAt=DateTime.UtcNow;PaintNetworkStatus();}
+        }finally{networkBusy=false;}
+    }
+    FrameworkElement NetworkIndicatorTile(int h,bool small){
+        var icon=Art.Glyph("\uE897",small?18:21,"B8CCD7");
+        var b=ConnectivityButton(icon,Conn("Состояние сети","Network status"),small?45:54,h,()=>{
+            if(closing||pinDragActive||islandDragActive)return;
+            ConnSettings("ms-settings:network-status");
+        });
+        networkButton=b;networkIcon=icon;PaintNetworkStatus();
+        b.Loaded+=(s,e)=>{if(ReferenceEquals(networkButton,b)&&!closing){networkPoll.Start();SampleNetworkStatus();}};
+        b.Unloaded+=(s,e)=>{if(ReferenceEquals(networkButton,b)){networkPoll.Stop();networkButton=null;networkIcon=null;}};
+        return b;
+    }
     void SetupConnectivityIsland(){
         double delay=System.Windows.Forms.SystemInformation.DoubleClickTime+25;
         wifiClick.Interval=btClick.Interval=keyboardClick.Interval=TimeSpan.FromMilliseconds(delay);
@@ -545,9 +664,10 @@ partial class Dock {
         btClick.Tick+=(s,e)=>{btClick.Stop();if(!closing&&!pinDragActive&&!islandDragActive)Open("bluetooth");};
         keyboardClick.Tick+=(s,e)=>{keyboardClick.Stop();if(!closing&&!pinDragActive&&!islandDragActive&&keyboardSource!=null&&keyboardSource.IsLoaded)OpenKeyboardPicker(keyboardSource);};
         connectivityPoll.Tick+=(s,e)=>SampleConnectivity();
+        networkPoll.Tick+=(s,e)=>SampleNetworkStatus();
         keyboardPoll.Tick+=(s,e)=>PaintKeyboardLayout();
         Loaded+=(s,e)=>{if(!closing){connectivityPoll.Start();keyboardPoll.Start();SampleConnectivity();PaintKeyboardLayout();}};
-        Closed+=(s,e)=>{connectivityClosed=true;CancelConnectivityClicks();connectivityPoll.Stop();keyboardPoll.Stop();CloseConnectivityMenu();};
+        Closed+=(s,e)=>{connectivityClosed=true;CancelConnectivityClicks();connectivityPoll.Stop();keyboardPoll.Stop();networkPoll.Stop();CloseConnectivityMenu();};
     }
     void SampleConnectivity(){
         if(connectivityClosed||closing||(!pref.ConnectivityIsland&&page!="wifi"&&page!="bluetooth"))return;
@@ -832,7 +952,7 @@ partial class Dock {
         var card=new Border{CornerRadius=new CornerRadius(16),Background=Art.B("24FFFFFF"),BorderBrush=Art.B("48D7F6FF"),BorderThickness=new Thickness(1),Padding=new Thickness(10)};
         var col=new StackPanel();col.Children.Add(ConnHint(n.Name+" · "+KaplyaConnectivity.WifiSecurity(n)));
         col.Children.Add(ConnHint(Conn("Пароль сети (Windows сохранит его в защищённом профиле)","Network password (Windows stores it in a protected profile)")));
-        var password=new PasswordBox{FontSize=15,MaxLength=64,Margin=new Thickness(4,4,4,8),Padding=new Thickness(9,7,9,7),Background=Art.B("5A16253A"),Foreground=Art.TextB("F6FCFF"),BorderBrush=Art.B("60C4EFFF"),BorderThickness=new Thickness(1)};
+        var password=new PasswordBox{FontSize=15,MaxLength=64,Margin=new Thickness(4,4,4,8),Padding=new Thickness(9,7,9,7),Background=Art.InputFill(),Foreground=Art.TextB("F6FCFF"),BorderBrush=Art.B("60C4EFFF"),BorderThickness=new Thickness(1)};
         wifiPasswordBox=password;col.Children.Add(password);
         var actions=Art.Row();
         Action confirm=()=>{

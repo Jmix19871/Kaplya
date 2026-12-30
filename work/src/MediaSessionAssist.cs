@@ -74,8 +74,13 @@ internal static class MediaSessionAssist
         }catch(Exception e){Debug.WriteLine("Kaplya media session: "+e.Message);return null;}
     }
     public sealed class TrackSnapshot {
-        public string Title,Artist;
-        public TimeSpan? Duration,Position;
+        public string Title,Artist,SourceId,Album;
+        public uint? TrackNumber;
+        public TimeSpan? Duration,Position,Start,MinSeek,MaxSeek;
+        public bool CanSeek{get{return Duration.HasValue&&Position.HasValue&&Start.HasValue&&MinSeek.HasValue&&MaxSeek.HasValue&&MaxSeek.Value>MinSeek.Value&&!String.IsNullOrWhiteSpace(SourceId)&&!String.IsNullOrWhiteSpace(Title);}}
+        public bool SameTrack(TrackSnapshot other){
+            return other!=null&&String.Equals(SourceId,other.SourceId,StringComparison.OrdinalIgnoreCase)&&String.Equals(Title,other.Title,StringComparison.Ordinal)&&String.Equals(Artist,other.Artist,StringComparison.Ordinal)&&String.Equals(Album,other.Album,StringComparison.Ordinal)&&TrackNumber==other.TrackNumber&&Start==other.Start&&Duration==other.Duration;
+        }
     }
     static object MediaAwait(object op,Type resultType){
         if(op==null||resultType==null)return null;
@@ -90,55 +95,97 @@ internal static class MediaSessionAssist
     static string MediaStatus(Type st,object session){
         try{return Convert.ToString(MediaProp(RuntimeType("GlobalSystemMediaTransportControlsSessionPlaybackInfo"),Call(st,session,"GetPlaybackInfo"),"PlaybackStatus"));}catch{return "";}
     }
+    // Seek only the same selected session/track that supplied the displayed timeline.
+    static object SelectTrackSession(Type mt,Type st){
+        var manager=MediaAwait(Call(mt,null,"RequestAsync"),mt);
+        if(manager==null)return null;
+        var current=Call(mt,manager,"GetCurrentSession");
+        object chosen=current!=null&&MediaStatus(st,current)=="Playing"?current:null;
+        if(chosen==null){
+            var sessions=Call(mt,manager,"GetSessions") as IEnumerable;
+            if(sessions!=null)foreach(object x in sessions)if(MediaStatus(st,x)=="Playing"){chosen=x;break;}
+        }
+        if(chosen==null&&current!=null&&MediaStatus(st,current)=="Paused")chosen=current;
+        return chosen;
+    }
+    static TrackSnapshot Snapshot(Type st,object chosen){
+        if(chosen==null)return null;
+        var r=new TrackSnapshot{SourceId=RememberSource(st,chosen)};
+        try{
+            var pt=RuntimeType("GlobalSystemMediaTransportControlsSessionMediaProperties");
+            var props=MediaAwait(Call(st,chosen,"TryGetMediaPropertiesAsync"),pt);
+            r.Title=MediaProp(pt,props,"Title") as string;r.Artist=MediaProp(pt,props,"Artist") as string;
+            r.Album=MediaProp(pt,props,"AlbumTitle") as string;
+            var number=MediaProp(pt,props,"TrackNumber");
+            if(number is uint)r.TrackNumber=(uint)number;
+            else if(number is int&&(int)number>=0)r.TrackNumber=(uint)(int)number;
+        }catch{}
+        try{
+            var tt=RuntimeType("GlobalSystemMediaTransportControlsSessionTimelineProperties");
+            var timeline=Call(st,chosen,"GetTimelineProperties");
+            var start=MediaProp(tt,timeline,"StartTime");var end=MediaProp(tt,timeline,"EndTime");var pos=MediaProp(tt,timeline,"Position");
+            var stamp=MediaProp(tt,timeline,"LastUpdatedTime");
+            if(start is TimeSpan&&end is TimeSpan){
+                var lo=(TimeSpan)start;var hi=(TimeSpan)end;
+                r.Start=lo;
+                if(hi>lo&&hi-lo<TimeSpan.FromDays(30))r.Duration=hi-lo;
+                var it=RuntimeType("GlobalSystemMediaTransportControlsSessionPlaybackInfo");
+                var info=Call(st,chosen,"GetPlaybackInfo");
+                var status=Convert.ToString(MediaProp(it,info,"PlaybackStatus"));
+                if(pos is TimeSpan){
+                    double seconds=((TimeSpan)pos-lo).TotalSeconds;
+                    if(seconds>=0&&(r.Duration.HasValue||seconds>0)){
+                        var rate=MediaProp(it,info,"PlaybackRate");
+                        if(status=="Playing"&&rate is double&&stamp is DateTimeOffset&&r.Duration.HasValue){
+                            double elapsed=(DateTimeOffset.UtcNow-(DateTimeOffset)stamp).TotalSeconds;
+                            double speed=(double)rate;
+                            if(elapsed>=0&&elapsed<86400&&speed>=0&&speed<=8)seconds+=elapsed*speed;
+                        }
+                        if(r.Duration.HasValue)seconds=Math.Min(seconds,r.Duration.Value.TotalSeconds);
+                        if(seconds<TimeSpan.FromDays(30).TotalSeconds)r.Position=TimeSpan.FromSeconds(seconds);
+                    }
+                }
+                var ct=RuntimeType("GlobalSystemMediaTransportControlsSessionPlaybackControls");
+                var controls=MediaProp(it,info,"Controls");
+                var supported=MediaProp(ct,controls,"IsPlaybackPositionEnabled");
+                var min=MediaProp(tt,timeline,"MinSeekTime");var max=MediaProp(tt,timeline,"MaxSeekTime");
+                if(r.Duration.HasValue&&supported is bool&&(bool)supported&&min is TimeSpan&&max is TimeSpan){
+                    var first=(TimeSpan)min;var last=(TimeSpan)max;
+                    if(first<lo)first=lo;if(last>hi)last=hi;
+                    if(last>first){r.MinSeek=first-lo;r.MaxSeek=last-lo;}
+                }
+            }
+        }catch{}
+        return r;
+    }
     public static TrackSnapshot ReadTrack(){
         try{
             var mt=RuntimeType("GlobalSystemMediaTransportControlsSessionManager");
             var st=RuntimeType("GlobalSystemMediaTransportControlsSession");
             if(mt==null||st==null)return null;
-            var manager=MediaAwait(Call(mt,null,"RequestAsync"),mt);
-            if(manager==null)return null;
-            var current=Call(mt,manager,"GetCurrentSession");
-            object chosen=current!=null&&MediaStatus(st,current)=="Playing"?current:null;
-            if(chosen==null){
-                var sessions=Call(mt,manager,"GetSessions") as IEnumerable;
-                if(sessions!=null)foreach(object x in sessions)if(MediaStatus(st,x)=="Playing"){chosen=x;break;}
-            }
-            if(chosen==null&&current!=null&&MediaStatus(st,current)=="Paused")chosen=current;
-            if(chosen==null)return null;
-            RememberSource(st,chosen);
-            var r=new TrackSnapshot();
-            try{
-                var pt=RuntimeType("GlobalSystemMediaTransportControlsSessionMediaProperties");
-                var props=MediaAwait(Call(st,chosen,"TryGetMediaPropertiesAsync"),pt);
-                r.Title=MediaProp(pt,props,"Title") as string;r.Artist=MediaProp(pt,props,"Artist") as string;
-            }catch{}
-            try{
-                var tt=RuntimeType("GlobalSystemMediaTransportControlsSessionTimelineProperties");
-                var timeline=Call(st,chosen,"GetTimelineProperties");
-                var start=MediaProp(tt,timeline,"StartTime");var end=MediaProp(tt,timeline,"EndTime");var pos=MediaProp(tt,timeline,"Position");
-                var stamp=MediaProp(tt,timeline,"LastUpdatedTime");
-                if(start is TimeSpan&&end is TimeSpan){
-                    var lo=(TimeSpan)start;var hi=(TimeSpan)end;
-                    if(hi>lo&&hi-lo<TimeSpan.FromDays(30))r.Duration=hi-lo;
-                    if(pos is TimeSpan){
-                        double seconds=((TimeSpan)pos-lo).TotalSeconds;
-                        if(seconds>=0&&(r.Duration.HasValue||seconds>0)){
-                            var it=RuntimeType("GlobalSystemMediaTransportControlsSessionPlaybackInfo");
-                            var info=Call(st,chosen,"GetPlaybackInfo");
-                            var rate=MediaProp(it,info,"PlaybackRate");
-                            if(Convert.ToString(MediaProp(it,info,"PlaybackStatus"))=="Playing"&&rate is double&&stamp is DateTimeOffset&&r.Duration.HasValue){
-                                double elapsed=(DateTimeOffset.UtcNow-(DateTimeOffset)stamp).TotalSeconds;
-                                double speed=(double)rate;
-                                if(elapsed>=0&&elapsed<86400&&speed>=0&&speed<=8)seconds+=elapsed*speed;
-                            }
-                            if(r.Duration.HasValue)seconds=Math.Min(seconds,r.Duration.Value.TotalSeconds);
-                            if(seconds<TimeSpan.FromDays(30).TotalSeconds)r.Position=TimeSpan.FromSeconds(seconds);
-                        }
-                    }
-                }
-            }catch{}
-            return r;
+            return Snapshot(st,SelectTrackSession(mt,st));
         }catch(Exception e){Debug.WriteLine("Kaplya track info: "+e.Message);return null;}
+    }
+    // The WinRT method expects an absolute timeline position in 100-ns ticks.
+    // Never seek an unsupported session, different source, track or changed timeline.
+    public static bool TrySeek(TrackSnapshot expected,double seconds){
+        if(expected==null||!expected.CanSeek||Double.IsNaN(seconds)||Double.IsInfinity(seconds))return false;
+        try{
+            var mt=RuntimeType("GlobalSystemMediaTransportControlsSessionManager");
+            var st=RuntimeType("GlobalSystemMediaTransportControlsSession");
+            if(mt==null||st==null)return false;
+            var chosen=SelectTrackSession(mt,st);
+            var actual=Snapshot(st,chosen);
+            if(actual==null||!actual.CanSeek||!expected.SameTrack(actual))return false;
+            seconds=Math.Max(actual.MinSeek.Value.TotalSeconds,Math.Min(actual.MaxSeek.Value.TotalSeconds,seconds));
+            long ticks=checked(actual.Start.Value.Ticks+TimeSpan.FromSeconds(seconds).Ticks);
+            // Re-clamp after TimeSpan conversion (older .NET rounds to milliseconds).
+            ticks=Math.Max(checked(actual.Start.Value.Ticks+actual.MinSeek.Value.Ticks),Math.Min(checked(actual.Start.Value.Ticks+actual.MaxSeek.Value.Ticks),ticks));
+            var method=st.GetMethod("TryChangePlaybackPositionAsync",new[]{typeof(long)});
+            if(method==null)return false;
+            var result=MediaAwait(method.Invoke(chosen,new object[]{ticks}),typeof(bool));
+            return result is bool&&(bool)result;
+        }catch(Exception e){Debug.WriteLine("Kaplya media seek: "+e.Message);return false;}
     }
 
     public static int TryAudioPid(){
