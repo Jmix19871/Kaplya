@@ -2,6 +2,23 @@
 
 **A customizable Windows 11 taskbar and desktop with translucent glass islands, fluid animations and quick access to your favorite apps.**
 
+> [!IMPORTANT]
+> **🚀 Development announcement | Kaplya's next chapter**
+>
+> I'm preparing to migrate Kaplya's core code to Rust. My goal is to build a more responsive, flexible and customizable desktop experience while preserving the signature Liquid Glass style.
+>
+> I plan to expand personalization: more control over individual islands, their appearance, placement, behavior and available features.
+>
+> **🇷🇺 Новости разработки | Следующий этап Капли**
+>
+> Я готовлю переход кода Капли на язык программирования Rust. Моя цель — сделать Каплю более отзывчивой и гибкой, сохранив её фирменный стиль жидкого стекла.
+>
+> Планирую расширить возможности индивидуальной настройки: больше свободы в выборе островков, их внешнего вида, расположения, поведения и функций.
+>
+> Это планы дальнейшего развития, а не уже выпущенное обновление. Сроки перехода пока не объявлены. / This is a development roadmap, not a released update. No release date has been announced.
+>
+> 💬 [Предложить идеи и настройки / Share your ideas](https://github.com/Jmix19871/Kaplya/issues)
+
 [🇷🇺 Русская версия и документация](#русская-версия) • [Features](#features) • [Installation](#installation) • [Build from source](#build-from-source)
 
 [![Download Windows 11 x64](https://img.shields.io/badge/Download-Windows%2011%20x64-087EA4?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.23) [![Version](https://img.shields.io/badge/Version-4.7.23%20beta-5169A0?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.23)
