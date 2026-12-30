@@ -117,10 +117,10 @@ partial class Dock {
         content.Children.Add(Option(Art.L("Открыть приложение ChatGPT"),"\uE8A7",372,ActivateChatGpt,false,44));
         content.Children.Add(Option(Art.L("Скачать ChatGPT / Codex для Windows"),"\uE896",372,()=>Run("https://chatgpt.com/download/"),false,40));
         note(Art.L("Имя твоего персонального помощника"),13);
-        var name=new TextBox{Text=pref.DotName,MaxLength=28,Height=34,Margin=new Thickness(5,0,5,8),Padding=new Thickness(9,5,9,4),Foreground=Art.TextB("FFFFFF"),Background=Art.InputFill(),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.TextB("FFFFFF"),FontFamily=Art.Ui,FontSize=14};
+        var name=new TextBox{Text=pref.DotName,MaxLength=28,Height=34,Margin=new Thickness(5,0,5,8),Padding=new Thickness(9,5,9,4),Foreground=Art.TextB("FFFFFF"),Background=Art.B("2B7296BD"),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.TextB("FFFFFF"),FontFamily=Art.Ui,FontSize=14};
         content.Children.Add(name);
         note(Art.L("Ссылка на чат Dot в ChatGPT (необязательно)"),12);
-        var url=new TextBox{Text=pref.DotUrl,MaxLength=600,Height=34,Margin=new Thickness(5,0,5,6),Padding=new Thickness(9,5,9,4),Foreground=Art.TextB("FFFFFF"),Background=Art.InputFill(),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.TextB("FFFFFF"),FontFamily=Art.Ui,FontSize=12};
+        var url=new TextBox{Text=pref.DotUrl,MaxLength=600,Height=34,Margin=new Thickness(5,0,5,6),Padding=new Thickness(9,5,9,4),Foreground=Art.TextB("FFFFFF"),Background=Art.B("2B7296BD"),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.TextB("FFFFFF"),FontFamily=Art.Ui,FontSize=12};
         content.Children.Add(url);
         var msg=Art.Txt("",12,"FFBEC5",true);msg.TextWrapping=TextWrapping.Wrap;content.Children.Add(msg);
         content.Children.Add(Option(Art.L("Сохранить имя и ссылку"),"\uE74E",372,()=>{

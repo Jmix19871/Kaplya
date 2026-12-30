@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.22.0")]
+[assembly: AssemblyVersion("4.7.21.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -619,31 +619,12 @@ static class Art {
     public static bool LightTheme;
     public static SolidColorBrush TextB(string s){
         if(!LightTheme||SystemParameters.HighContrast)return B(s);
-        Color c=C(s);
-        // Light glass needs opaque ink even on the most transparent setting.
-        // Keep the hue of status/accent colours, but cap their brightness.
-        int peak=Math.Max(c.R,Math.Max(c.G,c.B));
-        int low=Math.Min(c.R,Math.Min(c.G,c.B));
-        if(peak-low<45)c=Color.FromRgb(20,40,58);
-        else {
-            double factor=peak>82?82.0/peak:1;
-            c=Color.FromRgb((byte)(c.R*factor),(byte)(c.G*factor),(byte)(c.B*factor));
-        }
-        return B(c.ToString().Substring(1));
-    }
-    // Keep input surfaces on the same contrast-aware palette as the menus.
-    public static Brush InputFill(){return B(LightTheme&&!SystemParameters.HighContrast?"EFF6FBFF":"5A16253A");}
-    // Separate the dock's translucent material from the frosted popup material.
-    // Alpha is bounded to prevent busy wallpaper showing through menu text.
-    internal static Color GlassTint(bool dock,int tone,bool panel=true){
-        int i=Math.Max(0,Math.Min(2,tone));
-        if(LightTheme&&!SystemParameters.HighContrast)
-            return C((dock?new[]{"C8EFF7FC","D8E4F0FA","E8E7F1F7"}:new[]{"E4F2FAFF","ECEDF5FB","F4F4F9FD"})[i]);
-        if(SystemParameters.HighContrast)
-            return C((panel?new[]{"730D1E30","B70D1A2B","F4121B29"}:new[]{"18091B28","76131E2B","EC101A29"})[i]);
-        // Bound dark glass density too: bright content behind the window
-        // must not wash out the light text. Keep all three density levels.
-        return C((dock?new[]{"D6091B28","DE131E2B","EC101A29"}:new[]{"E00D1E30","E80D1A2B","F4121B29"})[i]);
+        Color c=C(s);double l=(.2126*c.R+.7152*c.G+.0722*c.B)/255.0;
+        if(l>.65){
+            if(Math.Max(c.R,Math.Max(c.G,c.B))-Math.Min(c.R,Math.Min(c.G,c.B))<45)c=Color.FromArgb(c.A,26,46,64);
+            else c=Color.FromArgb(c.A,(byte)(c.R*.36),(byte)(c.G*.36),(byte)(c.B*.36));
+        }else if(l>.39)c=Color.FromArgb(c.A,(byte)(c.R*.66),(byte)(c.G*.66),(byte)(c.B*.66));
+        var brush=new SolidColorBrush(c);brush.Freeze();return brush;
     }
     [ThreadStatic] static Dictionary<string,SolidColorBrush> solids;
     [ThreadStatic] static Dictionary<string,LinearGradientBrush> gradients;
@@ -711,9 +692,7 @@ static class Art {
     }
     public static Button Btn(UIElement item,string hint,double w,double h,Action click,bool motion=true,bool zoom=false,bool selected=false,bool localHover=false){
         var outer=new Grid{Width=w,Height=h,Background=Brushes.Transparent};
-        var hover=outer.Add(Round(Math.Min(18,h/2),
-            LightTheme&&!SystemParameters.HighContrast?Grad(75,"5CFFFFFF","386BCDEE","3DFFFFFF"):Grad(75,"28FFFFFF","166FDDFF","22FFFFFF"),
-            Grad(55,"AFFFFFFF","19FFFFFF","60CAFBFF")));
+        var hover=outer.Add(Round(Math.Min(18,h/2),Grad(75,"54FFFFFF","226FDDFF","35FFFFFF"),Grad(55,"AFFFFFFF","19FFFFFF","60CAFBFF")));
         if(zoom||localHover)hover.Visibility=Visibility.Hidden;hover.Margin=new Thickness(1);hover.Opacity=selected?.95:0;
         var container=outer.Add(new Border{Child=item,VerticalAlignment=VerticalAlignment.Center,HorizontalAlignment=HorizontalAlignment.Stretch});
         if(zoom)container.Effect=new System.Windows.Media.Effects.DropShadowEffect{Color=Colors.Black,Opacity=.58,ShadowDepth=1,BlurRadius=5,Direction=270};
@@ -742,7 +721,6 @@ static class Art {
 class GlassWindow:Window {
     public readonly Grid Surface=new Grid(),Body=new Grid();
     Border tint,glare;
-    readonly Grid glassLayer=new Grid();
     internal readonly Water water=new Water();
     internal bool Waves=true;
     RadialGradientBrush lens;
@@ -761,19 +739,17 @@ class GlassWindow:Window {
         Topmost=true;ShowInTaskbar=false;ResizeMode=ResizeMode.NoResize;ShowActivated=panel;
         WindowStartupLocation=WindowStartupLocation.Manual;UseLayoutRounding=true;
         Content=Surface;
-        Surface.Add(glassLayer);
-        tint=glassLayer.Add(Round(0,B("A3152133")));
-        glassLayer.Add(Round(0,Grad(90,card?"224FAFC8":"3AF8FFFF","08EBF6FF","00F8FFFF","09233549","20BBF0FF")));
-        glassLayer.Add(Round(0,Glow(card?"3E44CFFE":"1644CFFE",.05,.85,.21,1.18)));
-        glassLayer.Add(Round(0,Glow(card?"349C8CF6":"129C8CF6",.88,.12,.25,1.1)));
-        glassLayer.Add(Round(0,null,Grad(87,"E6FFFFFF","4BFFFFFF","2AFFFFFF","59E4FAFF","ACFFFFFF"),1));
-        var bevel=glassLayer.Add(Round(0,null,Grad(90,"59FFFFFF","07FFFFFF","00FFFFFF","00FFFFFF","318FBFFF"),1.5));
+        tint=Surface.Add(Round(0,B("A3152133")));
+        Surface.Add(Round(0,Grad(90,card?"224FAFC8":"3AF8FFFF","08EBF6FF","00F8FFFF","09233549","20BBF0FF")));
+        Surface.Add(Round(0,Glow(card?"3E44CFFE":"1644CFFE",.05,.85,.21,1.18)));
+        Surface.Add(Round(0,Glow(card?"349C8CF6":"129C8CF6",.88,.12,.25,1.1)));
+        Surface.Add(Round(0,null,Grad(87,"E6FFFFFF","4BFFFFFF","2AFFFFFF","59E4FAFF","ACFFFFFF"),1));
+        var bevel=Surface.Add(Round(0,null,Grad(90,"59FFFFFF","07FFFFFF","00FFFFFF","00FFFFFF","318FBFFF"),1.5));
         bevel.Margin=new Thickness(1);
-        var glint=glassLayer.Add(Round(0,null,Glow("F5FFFFFF",.22,0,.21,.42),1.6));
-        var shine=glassLayer.Add(Round(0,null,Glow("ABFFFFFF",.79,1,.16,.44),1.5));
-        lens=Glow("36E7FAFF",.5,.5,.16,1);glare=glassLayer.Add(Round(0,lens));glare.Opacity=0;
-        // Popup text stays sharp while water refracts the glass behind it.
-        water.Refract=glassLayer;
+        var glint=Surface.Add(Round(0,null,Glow("F5FFFFFF",.22,0,.21,.42),1.6));
+        var shine=Surface.Add(Round(0,null,Glow("ABFFFFFF",.79,1,.16,.44),1.5));
+        lens=Glow("36E7FAFF",.5,.5,.16,1);glare=Surface.Add(Round(0,lens));glare.Opacity=0;
+        water.Refract=Body;
         Surface.Add(water);
         Surface.Add(Body);
         PreviewMouseMove+=(s,e)=>{if(water.IsEnabled)water.Stroke(e.GetPosition(Surface));};
@@ -791,10 +767,8 @@ class GlassWindow:Window {
     public void Configure(double w,double h,double r,int tone,bool motion){
         Width=w;Height=h;radius=r;shade=tone;animateTint=motion;
         water.IsEnabled=Waves&&motion;
-        // Preserve the dock's existing icon refraction; never distort popup text.
-        water.Refract=Flexible?Body:glassLayer;
         water.Setup(w,h,r);
-        foreach(var x in glassLayer.Children.OfType<Border>())x.CornerRadius=new CornerRadius(r-x.Margin.Left);
+        foreach(var x in Surface.Children.OfType<Border>())x.CornerRadius=new CornerRadius(r-x.Margin.Left);
         lens.RadiusX=95/w;lens.RadiusY=95/h;glare.Visibility=motion?Visibility.Visible:Visibility.Collapsed;
         RefreshGlass();
     }
@@ -821,7 +795,9 @@ class GlassWindow:Window {
             if(!Flexible)Blur=Native.Glass(H,radius,Scale,!AllowsTransparency&&(card?shade!=2:shade==1)&&!SystemParameters.HighContrast);
             else if(Blur){Native.ClearGlass(H);Blur=false;}
         }
-        Color target=Art.GlassTint(Flexible,shade,card);
+        Color target=Art.C((Art.LightTheme&&!SystemParameters.HighContrast
+    ?(card?new[]{"89F2FAFF","B7E4F0FA","E8F4F9FD"}:new[]{"80EAF6FE","B2DDEEF9","E8E7F1F7"})
+    :(card?new[]{"730D1E30","B70D1A2B","F4121B29"}:new[]{"18091B28","76131E2B","EC101A29"}))[shade]);
         if(!lastTint.HasValue||lastTint.Value!=target){
             var previous=tint.Background as SolidColorBrush;
             if(lastTint.HasValue&&animateTint&&IsLoaded&&SystemParameters.ClientAreaAnimation&&previous!=null){
@@ -844,7 +820,7 @@ partial class Dock:GlassWindow {
     readonly List<Entry> catalog=new List<Entry>();
     readonly Dictionary<IntPtr,Button> taskButtons=new Dictionary<IntPtr,Button>();
     readonly Dictionary<IntPtr,Border> dots=new Dictionary<IntPtr,Border>();
-    readonly Brush onDot=B("8BF7FF"),offDot=B("AFFFFFFF");
+    readonly Brush onDot=B("8BF7FF"),offDot=B("AFFFFFFF"),runningTimer=B("89FFFF"),normalDate=B("E4F5FF");
     readonly string system=Environment.SystemDirectory;
     readonly string explorer=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe");
     GlassWindow panel;
@@ -1114,7 +1090,7 @@ partial class Dock:GlassWindow {
         var now=DateTime.Now;
         if(deadline!=default(DateTime)&&now>=deadline){deadline=default(DateTime);done=true;System.Media.SystemSounds.Asterisk.Play();}
         var s=deadline==default(DateTime)?null:(deadline-now).ToString(@"mm\:ss");
-        if(clock!=null){clock.Text=now.ToString("HH:mm");day.Text=done?Art.L("Готово!"):s??now.ToString("ddd, d MMM",Art.UiCulture).Replace(".","");day.Foreground=TextB(s!=null||done?"89FFFF":"E4F5FF");}
+        if(clock!=null){clock.Text=now.ToString("HH:mm");day.Text=done?Art.L("Готово!"):s??now.ToString("ddd, d MMM",Art.UiCulture).Replace(".","");day.Foreground=s!=null||done?runningTimer:normalDate;}
         if(remaining!=null)remaining.Text=done?Art.L("Время вышло"):s??Art.L("Таймер");
     }
     static string AppStartingDirectory(string path){
@@ -1166,11 +1142,10 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         bool showMusic=pref.MusicVisualizer&&area.Width>=680;
         bool showNotices=pref.NotificationIsland&&area.Width>=480,showSecurity=pref.SecurityIsland&&area.Width>=530,showTray=area.Width>=590;
         bool showConnectivity=pref.ConnectivityIsland&&area.Width>=760;
-        bool showNetwork=area.Width>=480;
         // Keep the expanded dock inside the selected work area, including a pin and the overflow button.
         double MinimumWidth(bool compact){
             int slot=compact?45:54;
-            int slots=6+(showNotices?1:0)+(showSecurity?1:0)+(showTray?1:0)+(showNetwork?1:0);
+            int slots=6+(showNotices?1:0)+(showSecurity?1:0)+(showTray?1:0);
             return slots*slot+26+(compact?84+20:95+26)+18+
                 (showDot?(compact?113:133):0)+(showMusic?123:0)+(showHardware?(compact?233:281):0)+(showConnectivity?ConnectivityWidth(compact):0);
         }
@@ -1182,7 +1157,6 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         if(MinimumWidth(small)>area.Width)showSecurity=false;
         if(MinimumWidth(small)>area.Width)showNotices=false;
         if(MinimumWidth(small)>area.Width)showConnectivity=false;
-        if(MinimumWidth(small)>area.Width)showNetwork=false;
         spacing=small?45:54;
         int h=small?44:52,size=small?24:29;
         var bubble=new LiquidLens(h-1);Body.Children.Insert(0,bubble);
@@ -1191,7 +1165,6 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         FrameworkElement assistantTile=showDot?DotTile(h,small):null,hardwareTile=showHardware?HardwareTile(h,small):null;
         FrameworkElement notice=showNotices?NotificationTile(h,small):null,security=showSecurity?SecurityTile(h,small):null,tray=showTray?TrayTile(h,small):null;
         FrameworkElement wifi=showConnectivity?WifiTile(h,small):null,bluetooth=showConnectivity?BluetoothTile(h,small):null,keyboard=showConnectivity?KeyboardLayoutTile(h,small):null;
-        FrameworkElement network=showNetwork?NetworkIndicatorTile(h,small):null;
         int maxPins=1+Math.Max(0,(int)((area.Width-MinimumWidth(small))/spacing));
         Button Tile(UIElement icon,string hint,Action action){
             return row.Add(Btn(icon,hint,spacing,h,action,pref.Motion,true));
@@ -1270,8 +1243,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         if(wifi!=null&&bluetooth!=null&&keyboard!=null){row.Add(wifi);row.Add(bluetooth);row.Add(keyboard);divider();}
         if(tray!=null)row.Add(tray);if(notice!=null)row.Add(notice);
         if(security!=null)row.Add(security);
-        if(network!=null)row.Add(network);
-        var time=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,Effect=Art.LightTheme?null:new System.Windows.Media.Effects.DropShadowEffect{Color=Colors.Black,Opacity=.97,ShadowDepth=1,BlurRadius=4,Direction=270}};
+        var time=new StackPanel{HorizontalAlignment=HorizontalAlignment.Center,Effect=new System.Windows.Media.Effects.DropShadowEffect{Color=Colors.Black,Opacity=.97,ShadowDepth=1,BlurRadius=4,Direction=270}};
         clock=time.Add(Txt("",small?16:19,"FFFFFF",true));clock.HorizontalAlignment=HorizontalAlignment.Center;
         day=time.Add(Txt("",small?10:11,"E4F5FF",true));day.HorizontalAlignment=HorizontalAlignment.Center;
         row.Add(Btn(time,Art.L("Календарь и таймер"),small?84:95,h,()=>Open("calendar"),pref.Motion));
@@ -1475,7 +1447,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
     void UpdateSourcePanel(){
         var note=Art.Txt(Art.L("Укажи HTTPS-адрес манифеста. Встроенная установка доступна только из официального источника после подтверждения. Для других источников или старого формата откроется сайт."),13,"D6EFF8");
         note.TextWrapping=TextWrapping.Wrap;note.TextTrimming=TextTrimming.None;note.Margin=new Thickness(7,5,7,10);content.Children.Add(note);
-        var input=new TextBox{Text=pref.UpdateFeed,MaxLength=600,TextWrapping=TextWrapping.Wrap,MinHeight=35,MaxHeight=76,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Margin=new Thickness(5,0,5,7),Padding=new Thickness(8,5,8,4),Foreground=Art.TextB("FFFFFF"),Background=Art.InputFill(),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.TextB("FFFFFF"),FontFamily=Art.Ui,FontSize=13};
+        var input=new TextBox{Text=pref.UpdateFeed,MaxLength=600,Height=35,Margin=new Thickness(5,0,5,7),Padding=new Thickness(8,5,8,4),Foreground=Art.B("FFFFFF"),Background=Art.B("2B7296BD"),BorderBrush=Art.B("69DAF4FF"),CaretBrush=Art.B("FFFFFF"),FontFamily=Art.Ui,FontSize=13};
         content.Children.Add(input);
         var info=Art.Txt(Art.L("Поля update.txt: version, url. Для установки также нужны msi_url и sha256."),13,"C0DFF2");
         info.TextWrapping=TextWrapping.Wrap;info.TextTrimming=TextTrimming.None;info.Margin=new Thickness(8,6,8,9);content.Children.Add(info);
@@ -1659,7 +1631,7 @@ void Quick()
         }catch{}
     }
     void Launcher(bool windows){
-        var box=content.Add(Round(19,Art.InputFill(),B("48E3FFFF")));box.Height=43;
+        var box=content.Add(Round(19,B("47030A17"),B("48E3FFFF")));box.Height=43;
         var inside=new DockPanel{Margin=new Thickness(14,0,12,0)};box.Child=inside;
         inside.Add(Glyph("\uE721",17,"B5EDFF")).Margin=new Thickness(0,0,10,0);
         var field=inside.Add(new Grid());

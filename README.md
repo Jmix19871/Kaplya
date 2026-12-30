@@ -4,7 +4,7 @@
 
 [🇷🇺 Русская версия и документация](#русская-версия) • [Features](#features) • [Installation](#installation) • [Build from source](#build-from-source)
 
-[![Download Windows 11 x64](https://img.shields.io/badge/Download-Windows%2011%20x64-087EA4?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.22) [![Version](https://img.shields.io/badge/Version-4.7.22%20beta-5169A0?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.22)
+[![Download Windows 11 x64](https://img.shields.io/badge/Download-Windows%2011%20x64-087EA4?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21) [![Version](https://img.shields.io/badge/Version-4.7.21%20beta-5169A0?style=for-the-badge)](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21)
 
 ![Kaplya desktop concept](https://github.com/Jmix19871/Kaplya/releases/download/v4.7.18/Kaplya_Desktop_Demo.png)
 
@@ -23,10 +23,10 @@
 | 🫧 **Liquid Glass** | Translucent islands, adjustable appearance, light and dark themes; optional cursor effects. |
 | 🧩 **Modular taskbar** | Separate or unified islands, drag to reorder, pin/unpin app shortcuts, auto-hide over windows. |
 | 🔍 **App launcher** | Search installed apps, switch between running windows, preview windows, custom context menus. |
-| 🎵 **Music** | Live spectrum, play/pause, previous/next, volume and available track information and seeking in compatible players. |
+| 🎵 **Music** | Live spectrum, play/pause, previous/next, volume and available track information. |
 | 📂 **Desktop folders** | Categorized glass folders that open on hover. |
-| ⚙️ **Quick settings** | Network status, Bluetooth, audio, keyboard layout, system tray and calendar controls. |
-| 📊 **Hardware monitoring** | CPU, RAM and GPU metrics; double-click to open Task Manager. CPU sensor and device battery readings depend on available hardware data. |
+| ⚙️ **Quick settings** | Network, Bluetooth, audio, keyboard layout, system tray and calendar controls. |
+| 📊 **Hardware monitoring** | CPU, RAM and GPU metrics; sensor and device battery readings depend on available hardware data. |
 | 🔔 **Notifications** | Notification island and Windows Security shortcut; availability of counts depends on Windows and app support. |
 | 🤖 **ChatGPT shortcut** | Optional assistant island with desktop-app or web access. |
 | 🌐 **Personalization** | English and Russian UI, wallpapers and animation modes at 60/120/180 FPS. |
@@ -34,7 +34,7 @@
 
 ## Installation
 
-1. Download [Kaplya-Setup-4.7.22-x64.msi](https://github.com/Jmix19871/Kaplya/releases/download/v4.7.22/Kaplya-Setup-4.7.22-x64.msi) from the official [release page](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.22).
+1. Download [Kaplya-Setup-4.7.21-x64.msi](https://github.com/Jmix19871/Kaplya/releases/download/v4.7.21/Kaplya-Setup-4.7.21-x64.msi) from the official [release page](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21).
 2. Compare the SHA-256 checksum with the published checksum. Run the MSI and confirm the Windows installer prompt.
 3. Press **Alt + K** to launch or close the installed taskbar. Startup can be disabled in Kaplya settings.
 4. To uninstall, use Windows **Settings → Apps → Installed apps**.
@@ -49,17 +49,14 @@ From 4.7.20 onward, check for updates in Kaplya settings. Keep the official feed
 
 Confirm the download and installation. Older versions require manual installation of a newer MSI from the release page. A custom feed opens the release page rather than installing automatically.
 
-## What's new in 4.7.22
+## What's new in 4.7.21
 
-- Frosted glass in both themes keeps menu text readable while retaining liquid animations and three density settings.
-- Seek through supported media players; click, drag, or use the keyboard.
-- Double-click CPU/RAM/GPU to open Windows Task Manager.
-- Network status shows Ethernet, Wi-Fi and limited/offline connection states as reported by Windows.
-- CPU temperature and power appear when local sensor data is available; otherwise the interface explains the missing data.
+- Search input processing latency reduced by approximately **81%** in two test runs.
+- Search opens **54–58% faster** in those tests.
+- Background icon loading, more efficient UI updates, dragging and silent-buffer audio processing.
+- Tested 60, 120 and 180 FPS animation modes, and upgrading from 4.7.20 with settings preserved.
 
-The Windows test report covers 19 CHECK runs, both themes and languages, WPF animation modes, system media session seeking and a local MSI upgrade from 4.7.21 with settings preserved. Actual third-party player compatibility, physical CPU sensor accuracy and live in-app upgrading to 4.7.22 have not been fully verified. See the [release notes](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.22).
-
-Version 4.7.21 previously improved search responsiveness in measured tests. [4.7.21 release notes](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21).
+These measurements are test-specific, not whole-system speed improvements. Startup acceleration and long-duration stability still need further testing; see the [release notes](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21).
 
 ## Build from source
 
@@ -79,13 +76,13 @@ Enjoy Kaplya? A ⭐ helps other people discover the project. Please [report bugs
 
 ## Русская версия
 
-### Капля (Kaplya) 4.7.22
+### Капля (Kaplya) 4.7.21
 
-Панель для Windows 11 x64 с эффектом стекла. Поддерживает закреплённые приложения, поиск, переключение окон, управление музыкой, календарь и быстрые настройки. В 4.7.22 добавлены перемотка для совместимых проигрывателей, индикатор сети и запуск Диспетчера задач двойным нажатием на CPU/RAM/GPU. Температура и мощность CPU отображаются при наличии доступного локального датчика. В версии 4.7.20 появилась встроенная установка обновлений с GitHub Releases.
+Панель для Windows 11 x64 с эффектом стекла. Поддерживает закреплённые приложения, поиск, переключение окон, управление музыкой, календарь и быстрые настройки. В 4.7.21 ускорены поиск и загрузка значков. В версии 4.7.20 появилась встроенная установка обновлений с GitHub Releases.
 
 В настройках откройте «Панель Капли» → «Вид островков». Выберите «Один общий» для непрерывного контура или «Раздельные» для отдельных островков. Выбор сохраняется в профиле. Порядок блоков и возможность перетаскивания сохраняются в обоих режимах.
 
-[**Скачать Каплю 4.7.22 для Windows 11 x64**](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.22)
+[**Скачать Каплю 4.7.21 для Windows 11 x64**](https://github.com/Jmix19871/Kaplya/releases/tag/v4.7.21)
 
 ### Демонстрационные визуализации
 
@@ -111,7 +108,7 @@ $ErrorActionPreference = 'Stop'
 (Get-Item .\outputs\Kaplya.exe).VersionInfo.FileVersion
 ~~~
 
-Ожидаемая версия EXE — 4.7.22.0. Скрипт использует ресурс work/src/Refract.ps. Если меняли исходник Refract.hlsl, перед сборкой приложения выполните следующую команду.
+Ожидаемая версия EXE — 4.7.21.0. Скрипт использует ресурс work/src/Refract.ps. Если меняли исходник Refract.hlsl, перед сборкой приложения выполните следующую команду.
 
 ~~~powershell
 & .\work\src\CompileShader.ps1
@@ -123,7 +120,7 @@ $ErrorActionPreference = 'Stop'
 & .\work\src\build.ps1 -Destination .\outputs\tests -Test
 Push-Location .\outputs\tests
 try {
-    foreach ($case in 'light-glass-test','spectrum-test','running-apps-test','surfaces','preferences','tray-menu-test','feed-test') {
+    foreach ($case in 'surfaces','preferences','tray-menu-test','feed-test') {
         & .\Check.exe $case
         if ($LASTEXITCODE -ne 0) { throw "Test failed - $case" }
     }
@@ -139,14 +136,14 @@ try {
 ~~~powershell
 $msi = & .\work\setup\Build-Installer.ps1
 Copy-Item -LiteralPath $msi -Destination .\outputs -Force
-Get-FileHash .\outputs\Kaplya-Setup-4.7.22-x64.msi -Algorithm SHA256
+Get-FileHash .\outputs\Kaplya-Setup-4.7.21-x64.msi -Algorithm SHA256
 ~~~
 
 Отдельные сборки MSI имеют собственные идентификаторы пакетов. Проверяйте опубликованный контрольный хеш на соответствующем готовом файле. Для нового выпуска измените первые три компонента AssemblyVersion в work/src/Kaplya.cs, оставив четвёртый равным нулю. Сохраните UpgradeCode для обновления ранее установленных версий.
 
 ## Установка и использование
 
-Запустите Kaplya-Setup-4.7.22-x64.msi с подтверждением прав администратора. Установка выполняется для всех пользователей. Чтобы обновить приложение, запустите более новый MSI из той же серии. Для удаления используйте раздел «Установленные приложения» в параметрах Windows.
+Запустите Kaplya-Setup-4.7.21-x64.msi с подтверждением прав администратора. Установка выполняется для всех пользователей. Чтобы обновить приложение, запустите более новый MSI из той же серии. Для удаления используйте раздел «Установленные приложения» в параметрах Windows.
 
 - Alt + K запускает или закрывает установленную панель через ярлык в меню «Пуск». Простая сборка EXE этот ярлык не устанавливает.
 - Автозагрузка по умолчанию включена. Каждый пользователь может отключить её в настройках панели.
@@ -179,18 +176,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Feed check failed' }
 ## Подготовка выпуска
 
 ~~~powershell
-& .\work\setup\New-ReleaseDraft.ps1 -MsiPath .\outputs\Kaplya-Setup-4.7.22-x64.msi
+& .\work\setup\New-ReleaseDraft.ps1 -MsiPath .\outputs\Kaplya-Setup-4.7.21-x64.msi
 ~~~
 
-Команда создаёт рядом с готовым пакетом файл .sha256 и локальный черновик update-4.7.22.candidate.txt. Подписывать MSI при наличии сертификата нужно до расчёта хеша. Сначала опубликуйте релиз с тегом v4.7.22 и тем же MSI. Скачайте вложение из опубликованного релиза и сверьте хеш. Только после этого можно перенести содержимое черновика в update.txt основной ветки. Пользователи версий до 4.7.20 переходят на страницу релиза и запускают MSI вручную.
+Команда создаёт рядом с готовым пакетом файл .sha256 и локальный черновик update-4.7.21.candidate.txt. Подписывать MSI при наличии сертификата нужно до расчёта хеша. Сначала опубликуйте релиз с тегом v4.7.21 и тем же MSI. Скачайте вложение из опубликованного релиза и сверьте хеш. Только после этого можно перенести содержимое черновика в update.txt основной ветки. Пользователи версий до 4.7.20 переходят на страницу релиза и запускают MSI вручную.
 
-Локальная проверка MSI сверяет идентификатор продукта и версию с текущей сборкой CHECK. Передайте ожидаемый хеш из доверенного источника.
-
-~~~powershell
-& .\outputs\tests\Check.exe msi-test .\outputs\Kaplya-Setup-4.7.22-x64.msi $expectedSha256
-~~~
-
-Сетевой тест загрузки контрольного релиза 4.7.19 без запуска установщика выполняется в папке с тестовой сборкой. Он также проверяет отказ для подменённых URL, хеша и версии.
+Сетевой тест загрузки реального предыдущего релиза без запуска установщика выполняется в папке с тестовой сборкой. Он также проверяет отказ для подменённых URL, хеша и версии.
 
 ~~~powershell
 & .\outputs\tests\Check.exe update-test 0945A1B623724C45A6A129D7F10416AB9BFB5BF1DB9BCE98BDC6B8276EB8EE2B

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -9,7 +9,6 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -112,8 +111,6 @@ partial class Dock {
     }
     readonly string hwCpuName=ReadHardwareCpuName();
     readonly DispatcherTimer hwTimer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(2)};
-    readonly DispatcherTimer hwClick=new DispatcherTimer();
-    void CancelHardwareClick(){hwClick.Stop();}
     KaplyaTelemetry hwBase=new KaplyaTelemetry(),hwSensors=new KaplyaTelemetry();
     bool hwBusy,hwSensorBusy,hwClosed;DateTime hwNextSensors=DateTime.MinValue;
     TextBlock[] hwLabels,hwDetails;Border[] hwBars;Canvas[] hwCharts;TextBlock hwHint;
@@ -122,10 +119,8 @@ partial class Dock {
     static string Hw(double? x,string suffix="",int digits=0){return x.HasValue?x.Value.ToString(digits==0?"0":"0.0",CultureInfo.GetCultureInfo("ru-RU"))+suffix:"—";}
     void SetupHardwareIsland(){
         hwTimer.Tick+=(s,e)=>RefreshHardware();
-        hwClick.Interval=TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime+25);
-        hwClick.Tick+=(s,e)=>{hwClick.Stop();if(!closing&&!hwClosed&&!pinDragActive&&!islandDragActive&&pref.HardwareIsland)Open("hardware");};
         Loaded+=(s,e)=>{hwTimer.Start();RefreshHardware();};
-        Closed+=(s,e)=>{hwClosed=true;hwTimer.Stop();CancelHardwareClick();};
+        Closed+=(s,e)=>{hwClosed=true;hwTimer.Stop();};
     }
     async void RefreshHardware(){
         if(hwClosed||!pref.HardwareIsland)return;
@@ -152,26 +147,10 @@ partial class Dock {
             col.Children.Add(Art.Txt(Art.L(names[j]),small?9:10,hwColors[j],true));
             var val=Art.Txt("—",small?9.5:11,"FFFFFF",true);val.MaxWidth=part-1;val.TextTrimming=TextTrimming.CharacterEllipsis;val.TextWrapping=TextWrapping.NoWrap;hwLabels[j]=val;col.Children.Add(val);
             var bar=new Grid{Width=part-8,Height=3,HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(0,3,0,0)};
-            bar.Children.Add(new Border{Background=Art.B(Art.LightTheme&&!SystemParameters.HighContrast?"30305C78":"28FFFFFF"),CornerRadius=new CornerRadius(2)});
-            hwBars[j]=new Border{Background=Art.TextB(hwColors[j]),CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left,Width=0};bar.Children.Add(hwBars[j]);col.Children.Add(bar);row.Children.Add(col);
+            bar.Children.Add(new Border{Background=Art.B("28FFFFFF"),CornerRadius=new CornerRadius(2)});
+            hwBars[j]=new Border{Background=Art.B(hwColors[j]),CornerRadius=new CornerRadius(2),HorizontalAlignment=HorizontalAlignment.Left,Width=0};bar.Children.Add(hwBars[j]);col.Children.Add(bar);row.Children.Add(col);
         }
-        bool suppressClick=false;
-        var hint=Art.English?"Performance · double-click: Task Manager":"Производительность · двойное нажатие: Диспетчер задач";
-        var b=Art.Btn(row,hint,width,h,()=>{
-            if(suppressClick){suppressClick=false;return;}
-            if(closing||pinDragActive||islandDragActive)return;
-            CancelHardwareClick();hwClick.Start();
-        },pref.Motion,false,false,true);
-        b.PreviewMouseLeftButtonDown+=(sender,e)=>{
-            suppressClick=e.ClickCount>=2;
-            if(!suppressClick)return;
-            CancelHardwareClick();e.Handled=true;
-            if(e.ClickCount==2&&!closing&&!pinDragActive&&!islandDragActive)
-                Run(Path.Combine(Environment.SystemDirectory,"Taskmgr.exe"));
-        };
-        b.PreviewKeyDown+=(sender,e)=>{if(e.Key==Key.Enter||e.Key==Key.Space)suppressClick=false;};
-        b.Unloaded+=(sender,e)=>CancelHardwareClick();
-        PaintHardware();return b;
+        var b=Art.Btn(row,Art.L("Производительность ПК"),width,h,()=>Open("hardware"),pref.Motion,false,false,true);PaintHardware();return b;
     }
     void HardwarePanel(){
         hwDetails=new TextBlock[3];hwCharts=new Canvas[3];
@@ -197,20 +176,14 @@ partial class Dock {
             for(int j=0;j<3;j++){var bar=hwBars[j].Parent as Grid;if(bar!=null)hwBars[j].Width=bar.Width*Math.Max(0,Math.Min(100,vals[j]??0))/100;hwBars[j].Opacity=vals[j].HasValue?1:0;}
         }
         if(page!="hardware"||panel==null||hwDetails==null)return;
-        hwDetails[0].Text=(String.IsNullOrWhiteSpace(hwCpuName)?"":hwCpuName+"\n")+
-            (Art.English?"Power: ":"Мощность: ")+(s.watts.HasValue?Hw(s.watts,Art.L(" Вт")):(Art.English?"unavailable":"нет данных"))+
-            "\n"+(Art.English?"Temperature: ":"Температура: ")+(s.ct.HasValue?Hw(s.ct," °C"):(Art.English?"unavailable":"нет данных"))+
-            Art.L("\nЗагрузка: ")+Hw(r.cpu,"%");
+        hwDetails[0].Text=(String.IsNullOrWhiteSpace(hwCpuName)?"":hwCpuName+"\n")+Hw(s.watts,Art.L(" Вт"))+"   "+Hw(s.ct," °C")+Art.L("\nЗагрузка: ")+Hw(r.cpu,"%");
         hwDetails[1].Text=Hw(r.ram,"",1)+" / "+Hw(r.total,Art.L(" ГБ"))+Art.L("\nЗанято: ")+Hw(r.RamPercent,"%");
         hwDetails[2].Text=(String.IsNullOrWhiteSpace(r.gpuName)?"":r.gpuName+"\n")+Hw(gpu,"%")+"   "+Hw(gt," °C")+(r.vram.HasValue?"\nVRAM: "+Hw(r.vram,"",1)+" / "+Hw(r.vtotal,Art.L(" ГБ")):"");
         for(int j=0;j<3;j++){
             var canvas=hwCharts[j];canvas.Children.Clear();var a=hwHistory[j].ToArray();System.Windows.Shapes.Polyline line=null;
-            for(int i=0;i<a.Length;i++){if(!a[i].HasValue){line=null;continue;}if(line==null){line=new System.Windows.Shapes.Polyline{Stroke=Art.TextB(hwColors[j]),StrokeThickness=1.8};canvas.Children.Add(line);}line.Points.Add(new Point((30-a.Length+i)*103/29.0,40-38*Math.Max(0,Math.Min(100,a[i].Value))/100));}
+            for(int i=0;i<a.Length;i++){if(!a[i].HasValue){line=null;continue;}if(line==null){line=new System.Windows.Shapes.Polyline{Stroke=Art.B(hwColors[j]),StrokeThickness=1.8};canvas.Children.Add(line);}line.Points.Add(new Point((30-a.Length+i)*103/29.0,40-38*Math.Max(0,Math.Min(100,a[i].Value))/100));}
         }
-        if(hwHint!=null)hwHint.Text=Art.L("Обновление каждые 2 с · локальные датчики")+(String.IsNullOrEmpty(s.source)?"":" · "+s.source)+
-            ((!s.ct.HasValue||!s.watts.HasValue)?(Art.English?
-                "\nWindows does not provide desktop CPU package temperature/power through ordinary performance counters. For these readings, run a supported sensor monitor and enable its local WMI export (LibreHardwareMonitor/OpenHardwareMonitor) or WMI/Registry export (AIDA64). No estimate is substituted.":
-                "\nWindows не предоставляет температуру и мощность CPU через обычные счётчики производительности. Для этих показаний запустите монитор датчиков и включите локальный WMI (LibreHardwareMonitor/OpenHardwareMonitor) или WMI/Registry (AIDA64). Значения не подменяются оценками."):"");
+        if(hwHint!=null)hwHint.Text=Art.L("Обновление каждые 2 с · локальные датчики")+(String.IsNullOrEmpty(s.source)?"":" · "+s.source)+((!s.ct.HasValue||!s.watts.HasValue)?Art.L("\n—: датчик недоступен. Для CPU включи передачу показаний WMI/Registry в уже установленном AIDA64 или WMI LibreHardwareMonitor."):"");
     }
 }
 
