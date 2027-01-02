@@ -761,8 +761,42 @@ static class Check {
             };
             app.Run(d);return;
         }
+        if(args.Contains("library-test")){
+            d.Loaded+=async (sender,e)=>{
+                try{
+                    await System.Threading.Tasks.Task.Delay(2700);
+                    string Name(Button b)=>System.Windows.Automation.AutomationProperties.GetName(b);
+                    void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var icon=Desc<Button>(d).First(b=>Name(b)==(Art.English?"App library":"Библиотека приложений"));
+                    Click(icon);
+                    await System.Threading.Tasks.Task.Delay(1300);
+                    var p=d.OwnedWindows.OfType<GlassWindow>().First();
+                    void Capture(string n){p.UpdateLayout();File.WriteAllBytes(n+".png",Png(p.Surface,(int)p.Width,(int)p.Height));}
+                    Capture("library");
+                    var buttons=Desc<Button>(p).ToList();
+                    Console.WriteLine(String.Join(" / ",buttons.Select(Name)));
+                    Click(buttons.First(b=>Name(b)==(Art.English?"Games":"Игры")||Name(b)==(Art.English?"Utilities":"Утилиты")));
+                    await System.Threading.Tasks.Task.Delay(1100);
+                    Capture("category");
+                    var input=Desc<TextBox>(p).First();
+                    input.Text="zz___no_app___zz";
+                    p.UpdateLayout();
+                    if(!Desc<TextBlock>(p).Any(t=>t.Text==Art.L("Ничего не найдено")))throw new Exception("Empty search");
+                    input.Text="steam";p.UpdateLayout();
+                    Console.WriteLine("Steam filter "+Desc<Button>(p).Count());
+                    d.Open("wallpaper",true);
+                    await System.Threading.Tasks.Task.Delay(500);
+                    p=d.OwnedWindows.OfType<GlassWindow>().First();
+                    Capture("wall");
+                    for(int i=0;i<6;i++)if(KaplyaWallpapers.Preview(i).Width<1)throw new Exception("wallpaper");
+                    Console.WriteLine("Library, filter, wallpapers OK");
+                }catch(Exception ex){Console.Error.WriteLine(ex);Environment.ExitCode=3;}
+                finally{d.Close();}
+            };
+            app.Run(d);return;
+        }
         bool pages=args.Contains("pages");
-        var steps=pages?new[]{"settings","calendar","home","overflow","search","quick","dot","hardware","notifications","tray","updates","wallpaper"}:new[]{"bar","settings","calendar","home","windows","search","compact","top","lens","mini","expanded","folded"};
+        var steps=pages?new[]{"settings","calendar","home","overflow","search","quick","dot","hardware","notifications","tray","updates","library","wallpaper"}:new[]{"bar","settings","calendar","home","windows","search","compact","top","lens","mini","expanded","folded"};
         int i=0;
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(815)};
         timer.Tick+=(s,e)=>{
@@ -775,7 +809,7 @@ static class Check {
                     panel.UpdateLayout();
                     if(!panel.IsVisible||panel.ActualWidth<=0||!Desc<Button>(panel).Any())throw new Exception("Empty "+key);
                     Console.WriteLine(key+" "+panel.ActualWidth+"x"+panel.ActualHeight);
-                    if(key=="settings"||key=="quick"||key=="calendar"||key=="wallpaper")
+                    if(key=="settings"||key=="quick"||key=="calendar"||key=="wallpaper"||key=="library")
                         File.WriteAllBytes(prefs.Language+"-"+key+".png",Png(panel.Surface,(int)panel.Width,(int)panel.Height));
                     if(Art.English && new[]{"settings","quick","calendar","updates","wallpaper"}.Contains(key)){
                         foreach(var t in Desc<TextBlock>(panel).Where(t=>t.Text!="Русский"&&System.Text.RegularExpressions.Regex.IsMatch(t.Text,"[а-яА-ЯёЁ]")))

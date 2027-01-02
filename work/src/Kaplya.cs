@@ -26,7 +26,7 @@ using static Art;
 [assembly: AssemblyTitle("Капля")]
 [assembly: AssemblyDescription("Стеклянная панель для Windows 11")]
 [assembly: AssemblyProduct("Капля")]
-[assembly: AssemblyVersion("4.7.23.0")]
+[assembly: AssemblyVersion("4.7.24.0")]
 
 static class Native {
     [StructLayout(LayoutKind.Sequential)] struct Accent {public int state,flags; public uint color; public int anim;}
@@ -131,7 +131,7 @@ class TaskItem
 
 class Entry
 {
-    public string Path, Name;
+    public string Path, Name, IconFile;
     public string Key;
     public ImageSource Icon;
     public Entry(string p) { Path = p; Name = System.IO.Path.GetFileNameWithoutExtension(p); }
@@ -602,7 +602,7 @@ static class Art {
         ["Укажи корректную ссылку https://."]="Enter a valid HTTPS URL.",
         ["Назад в настройки"]="Back to settings",
         ["Назад к настройкам"]="Back to settings",
-        ["Аврора"]="Aurora",
+        ["Энергия"]="Energy",["Вдохновение"]="Dream",["Гармония"]="Balance",["Полночь"]="Midnight",
         ["Рассвет"]="Dawn",
         ["Хвойный"]="Evergreen",
         ["Обсидиан"]="Obsidian",
@@ -1071,6 +1071,7 @@ partial class Dock:GlassWindow {
                     try{
                         foreach(var d in Directory.GetDirectories(dir))
                             if((File.GetAttributes(d)&FileAttributes.ReparsePoint)==0)dirs.Push(d);
+                        CollectSteam(dir,found);
                         foreach(var p in Directory.GetFiles(dir,"*.lnk")){
                             var x=new Entry(p);var n=x.Name.ToLowerInvariant();
                             if(n.StartsWith("uninstall")||n.StartsWith("удалить"))continue;
@@ -1079,11 +1080,12 @@ partial class Dock:GlassWindow {
                     }catch(UnauthorizedAccessException){}catch(IOException){}
                 }
             }
+            AddStoreApps(found);
             var sorted=found.GroupBy(x=>x.Name,StringComparer.OrdinalIgnoreCase).Select(g=>g.First()).OrderBy(x=>x.Name).ToList();
             if(!closing)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(()=>{
                 if(closing)return;
                 indexed=true;catalog.AddRange(sorted);refreshHome?.Invoke();
-                if((page=="home"||page=="search")&&searchUpdate!=null)searchUpdate();
+                if((page=="home"||page=="search"||page=="library")&&searchUpdate!=null)searchUpdate();
             }));
         });
     }
@@ -1214,7 +1216,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         // Keep the expanded dock inside the selected work area, including a pin and the overflow button.
         double MinimumWidth(bool compact){
             int slot=compact?45:54;
-            int slots=6+(showNotices?1:0)+(showSecurity?1:0)+(showTray?1:0)+(showNetwork?1:0);
+            int slots=7+(showNotices?1:0)+(showSecurity?1:0)+(showTray?1:0)+(showNetwork?1:0);
             return slots*slot+26+(compact?84+20:95+26)+18+
                 (showDot?(compact?113:133):0)+(showMusic?123:0)+(showHardware?(compact?233:281):0)+(showConnectivity?ConnectivityWidth(compact):0);
         }
@@ -1241,6 +1243,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
             return row.Add(Btn(icon,hint,spacing,h,action,pref.Motion,true));
         }
         Tile(Logo(small?34:42),shortcut?Art.L("Пуск Капли · Ctrl+Alt+Пробел"):Art.L("Пуск Капли"),()=>Open("home"));
+        var libraryTile=Tile(LibraryIcon(small?18:21),LibraryName,()=>Open("library"));
         Tile(Glyph("\uE713",small?18:21),Art.L("Настройки Капли"),()=>Open("settings"));
         Tile(Glyph("\uE721",small?18:21),Art.L("Поиск приложений"),()=>Open("search"));
         divider();
@@ -1333,6 +1336,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         foreach(FrameworkElement child in row.Children){
             double middle=cursor+child.DesiredSize.Width*.5;
             if(dividers.Contains(child))islandCuts.Add(middle);
+            if(child==libraryTile)extraCenters["library"]=middle;
             if(child==assistantTile)extraCenters["dot"]=middle;
             if(child==hardwareTile)extraCenters["hardware"]=middle;
             if(child==notice)extraCenters["notifications"]=middle;
@@ -1419,7 +1423,7 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         p.Owner=this;p.Waves=pref.WaterOn;p.water.Brilliance=pref.Brilliance;
         int wideColumns=key=="settings"?SettingsColumns():1;
         double dialogWidth=key=="settings"?wideColumns*384:key=="hardware"?Math.Min(520,Math.Max(W,area.Width-65)):W;
-        double height=key=="wallpaper"?710:key=="calendar"?446:key=="settings"?(wideColumns==3?725:wideColumns==2?960:1040):key=="home"?744:key=="dot"?550:key=="hardware"?475:506;
+        double height=key=="library"?676:key=="wallpaper"?710:key=="calendar"?446:key=="settings"?(wideColumns==3?725:wideColumns==2?960:1040):key=="home"?744:key=="dot"?550:key=="hardware"?475:506;
         p.Configure(dialogWidth+40,Math.Min(height,area.Height-Height-48),28,pref.Shade,pref.Motion);
         Position();
         var sc=p.Body.Add(new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Hidden,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,Margin=new Thickness(20,17,20,17)});
@@ -1428,8 +1432,9 @@ void ImportMenu(Button button, Entry pin){PinContextMenu(button,()=>pin);}    pu
         var close=head.Add(Btn(Glyph("\uE711",14),Art.L("Закрыть"),34,34,Dismiss,pref.Motion)); DockPanel.SetDock(close,System.Windows.Controls.Dock.Right);
         // Standalone panels have a close button, never an implicit route to Start.
         if(key=="home")head.Add(Logo(33)).Margin=new Thickness(0,0,8,0);
-        head.Add(Txt(key=="calendar"?Art.L("Календарь"):key=="wallpaper"?Art.L("Фон рабочего стола"):key=="settings"?Art.L("Настройки"):key=="windows"?Art.L("Открытые окна"):key=="overflow"?Art.L("Ещё"):key=="search"?Art.L("Поиск"):key=="quick"?Art.L("Быстрые настройки"):key=="dot"?DotTitle:key=="hardware"?Art.L("Производительность"):key=="notifications"?Art.L("Уведомления"):key=="tray"?Art.L("Фоновые приложения"):key=="updates"?Art.L("Обновления"):key=="wifi"?(Art.English?"Wi-Fi networks":"Сети Wi-Fi"):key=="bluetooth"?"Bluetooth":Art.L("Пуск"),22,"FFFFFF",true));
+        head.Add(Txt(key=="library"?LibraryName:key=="calendar"?Art.L("Календарь"):key=="wallpaper"?Art.L("Фон рабочего стола"):key=="settings"?Art.L("Настройки"):key=="windows"?Art.L("Открытые окна"):key=="overflow"?Art.L("Ещё"):key=="search"?Art.L("Поиск"):key=="quick"?Art.L("Быстрые настройки"):key=="dot"?DotTitle:key=="hardware"?Art.L("Производительность"):key=="notifications"?Art.L("Уведомления"):key=="tray"?Art.L("Фоновые приложения"):key=="updates"?Art.L("Обновления"):key=="wifi"?(Art.English?"Wi-Fi networks":"Сети Wi-Fi"):key=="bluetooth"?"Bluetooth":Art.L("Пуск"),22,"FFFFFF",true));
         if(key=="settings")SettingsWide(wideColumns);
+        else if(key=="library")LibraryPanel(sc);
         else if(key=="wallpaper")WallpaperSettings();
         else if(key=="calendar")CalendarView();
         else if(key=="overflow"){overflow=content.Add(new StackPanel{Width=W});ReadBar();DrawOverflow();}
@@ -1677,6 +1682,7 @@ void Quick()
         try{
             return await System.Threading.Tasks.Task.Run(()=>{
                 try{
+                    if(path.EndsWith(".ico",StringComparison.OrdinalIgnoreCase))return Native.FileIcon(path);
                     var entry=BarShortcuts.PinEntry(path);
                     if(entry!=null&&entry.Icon!=null)return entry.Icon;
                 }catch{}
@@ -1696,7 +1702,7 @@ void Quick()
             System.Threading.Tasks.Task<ImageSource> work;
             if(!searchIcons.TryGetValue(entry.Path,out work)){
                 if(searchIcons.Count>700)searchIcons.Clear();
-                work=ReadSearchIcon(entry.Path);searchIcons[entry.Path]=work;
+                work=ReadSearchIcon(entry.IconFile??entry.Path);searchIcons[entry.Path]=work;
             }
             var icon=await work;
             Grid box;if(icon!=null&&!closing&&target.TryGetTarget(out box)){entry.Icon=icon;box.Children.Clear();box.Children.Add(Pic(icon,size));}

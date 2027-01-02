@@ -192,92 +192,21 @@ partial class Dock
 
 
 static class KaplyaWallpapers {
-    internal static readonly string[] Names={"Аврора","Рассвет","Хвойный","Обсидиан","Аметист","Океан"};
-    internal static readonly string[] Moods={"Спокойствие","Тепло","Сосредоточенность","Ночь","Мечты","Свежесть"};
-    static LinearGradientBrush Shade(params string[] colors){
-        var b=new LinearGradientBrush{StartPoint=new Point(0,0),EndPoint=new Point(1,1)};
-        for(int i=0;i<colors.Length;i++)b.GradientStops.Add(new GradientStop(Art.C(colors[i]),(double)i/(colors.Length-1)));
-        return b;
+    internal static readonly string[] Names={"Сосредоточенность","Спокойствие","Энергия","Вдохновение","Гармония","Полночь"};
+    internal static readonly string[] Moods={"Focus","Calm","Energy","Dream","Balance","Midnight"};
+    static readonly ImageSource[] previews=new ImageSource[6];
+    static System.IO.Stream Original(int i){
+        string key="Kaplya.Wall.0"+(i+1)+"_"+Moods[i]+"_4K.jpg";
+        return typeof(KaplyaWallpapers).Assembly.GetManifestResourceStream(key)??throw new System.IO.FileNotFoundException(key);
     }
-    static RadialGradientBrush Glow(string color){
-        return new RadialGradientBrush(Art.C(color),Art.C("00"+color.Substring(color.Length-6)));
-    }
-    internal static DrawingImage Preview(int index){
-        var drawing=new DrawingGroup{ClipGeometry=new RectangleGeometry(new Rect(0,0,1600,900))};
-        using(var dc=drawing.Open()){
-            switch(index){
-case 0:
-  dc.DrawRectangle(Shade("07142D","12285C","331C61"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("A73683F9"),null,new Point(1090,110),680,500);
-  dc.DrawEllipse(Glow("684C49F1"),null,new Point(1460,570),560,400);
-  dc.DrawEllipse(Glow("3B12ABBE"),null,new Point(230,670),380,350);
-
-  dc.DrawGeometry(Shade("066EAAC4","A23CDAF1","90657AFB","3098B7FF"),null,Geometry.Parse("M-80 650 C260 460 300 130 730 190 C1050 240 1240 520 1680 100 L1680 300 C1250 620 1090 340 740 315 C380 285 290 650 -80 770 Z"));
-  dc.DrawGeometry(Shade("256460DC","965A7BFB","5D52DEEB","102DEFFA"),null,Geometry.Parse("M-70 720 C400 600 370 320 805 375 C1130 415 1290 555 1680 290 L1680 420 C1190 740 1060 535 805 485 C410 410 390 750 -70 835 Z"));
-  dc.DrawGeometry(Shade("1607142D","B008173D","CE11173C"),null,Geometry.Parse("M-80 780 C300 750 510 500 880 535 C1165 565 1430 680 1680 505 L1680 930 L-80 930 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("A0A2F2FF"),2),Geometry.Parse("M-70 650 C260 460 300 130 730 190 C1050 240 1240 520 1680 100"));
-  dc.DrawGeometry(null,new Pen(Art.B("555EEBFF"),2),Geometry.Parse("M-70 720 C400 600 370 320 805 375 C1130 415 1290 555 1680 290"));
-  break;
-case 1:
-  dc.DrawRectangle(Shade("472B50","E7A5A0","F8D5A5"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("C6FFF1C6"),null,new Point(1210,190),520,470);
-  dc.DrawEllipse(Glow("49DF668E"),null,new Point(100,360),430,290);
-  dc.DrawEllipse(Shade("FFF4D0","F7C08B"),null,new Point(1210,225),102,102);
-  dc.DrawGeometry(Shade("C777758F","F1BA9D","94617B"),null,Geometry.Parse("M-100 580 Q340 190 780 515 Q1190 790 1700 360 V950 H-100 Z"));
-  dc.DrawGeometry(Shade("EBAE90","B47184","795A78"),null,Geometry.Parse("M-100 660 Q440 400 925 635 Q1300 810 1700 590 V950 H-100 Z"));
-  dc.DrawGeometry(Shade("C98684","774768","4B3759"),null,Geometry.Parse("M-100 815 Q350 565 740 765 Q1250 930 1700 660 V950 H-100 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("66FFF7D9"),2),Geometry.Parse("M-100 580 Q340 190 780 515 Q1190 790 1700 360"));
-  dc.DrawGeometry(null,new Pen(Art.B("51FFE7C7"),2),Geometry.Parse("M-100 660 Q440 400 925 635 Q1300 810 1700 590"));
-  break;
-case 2:
-  dc.DrawRectangle(Shade("071D20","16473D","346E59"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("686BE0AA"),null,new Point(1135,130),640,470);
-  dc.DrawEllipse(Glow("4B368F7F"),null,new Point(110,735),680,520);
-  dc.DrawEllipse(Shade("C5D5DBC3","767CC9A1"),null,new Point(1170,230),83,83);
-  dc.DrawGeometry(Shade("375C75","578E75","1D4140"),null,Geometry.Parse("M-70 530 C250 245 590 270 815 510 C1075 760 1360 410 1670 375 V940 H-70 Z"));
-  dc.DrawGeometry(Shade("225046","3D7867","113C38"),null,Geometry.Parse("M-70 665 C350 365 615 510 880 665 C1170 810 1425 565 1670 585 V940 H-70 Z"));
-  dc.DrawGeometry(Shade("10312F","22534B","071F25"),null,Geometry.Parse("M-70 825 C270 615 650 660 875 790 C1190 955 1510 665 1670 720 V940 H-70 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("657CC9A1"),2),Geometry.Parse("M-70 530 C250 245 590 270 815 510 C1075 760 1360 410 1670 375"));
-  dc.DrawGeometry(null,new Pen(Art.B("386FCAAC"),2),Geometry.Parse("M-70 665 C350 365 615 510 880 665 C1170 810 1425 565 1670 585"));
-  break;
-case 3:
-  dc.DrawRectangle(Shade("080A0F","171C26","282C39"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("69535D79"),null,new Point(1050,460),640,550);
-  dc.DrawEllipse(Glow("45646D9A"),null,new Point(1350,90),350,280);
-  dc.DrawEllipse(Shade("AA242A3A","AA07090D"),null,new Point(1080,490),390,390);
-  dc.DrawEllipse(Shade("DF141820","EC0C0F16"),null,new Point(1080,490),345,345);
-  dc.DrawEllipse(Shade("172EAFEA","00151C28"),null,new Point(1080,490),285,285);
-  dc.DrawGeometry(Shade("06191D2C","40566887","3E8D9BB5","072C3244"),null,Geometry.Parse("M-100 820 C610 250 880 110 1710 420 L1710 500 C1100 240 570 490 -100 900Z"));
-  dc.DrawGeometry(Shade("171B2433","49606C7F","07171E2D"),null,Geometry.Parse("M-130 915 C520 550 1140 370 1700 635 L1700 740 C1140 520 600 650 -130 980 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("608F9DB1"),2),Geometry.Parse("M-100 820 C610 250 880 110 1710 420"));
-  dc.DrawGeometry(null,new Pen(Art.B("406A778D"),1.5),Geometry.Parse("M-130 915 C520 550 1140 370 1700 635"));
-  break;
-case 4:
-  dc.DrawRectangle(Shade("311746","6442A0","B694D3"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("B2E8C3FF"),null,new Point(1240,240),570,520);
-  dc.DrawEllipse(Glow("743E65F3"),null,new Point(200,690),600,430);
-  dc.DrawEllipse(Shade("C9C0A2F5","74AE87D4","304F48AA"),null,new Point(1170,340),245,245);
-  dc.DrawEllipse(Shade("86E7DDFF","28F6E9FF","3C704BC8"),null,new Point(1170,340),218,218);
-  dc.DrawGeometry(Shade("38E6EBFF","90F2C8FF","82A9A1FF","18483EAD"),null,Geometry.Parse("M-100 710 C420 440 630 65 970 210 C1240 325 1280 650 1700 330 L1700 440 C1290 795 1210 485 960 350 C620 180 450 590 -100 850Z"));
-  dc.DrawGeometry(Shade("189385F4","A5CFB3FF","704E64DC"),null,Geometry.Parse("M-100 810 C390 700 560 340 930 460 C1235 565 1410 730 1700 540 L1700 710 C1320 900 1200 730 930 625 C570 490 420 890 -100 940 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("83FFF0FF"),2),Geometry.Parse("M-100 710 C420 440 630 65 970 210 C1240 325 1280 650 1700 330"));
-  dc.DrawGeometry(null,new Pen(Art.B("61EFE2FF"),2),Geometry.Parse("M-100 810 C390 700 560 340 930 460 C1235 565 1410 730 1700 540"));
-  break;
-case 5:
-  dc.DrawRectangle(Shade("08354E","167F91","A9DECC"),null,new Rect(0,0,1600,900));
-  dc.DrawEllipse(Glow("BBD8FFF3"),null,new Point(1300,110),690,560);
-  dc.DrawEllipse(Glow("6556ABEE"),null,new Point(100,740),550,430);
-
-  dc.DrawGeometry(Shade("93D9D3","3D9CA4","267889"),null,Geometry.Parse("M-100 510 C350 260 680 635 1030 390 C1320 190 1510 280 1700 410 L1700 950 H-100 Z"));
-  dc.DrawGeometry(Shade("70C9C6","2C8D9D","145570"),null,Geometry.Parse("M-100 680 C300 440 650 735 1060 510 C1380 340 1500 430 1700 540 L1700 950 H-100 Z"));
-  dc.DrawGeometry(Shade("348C99","155773","0A354F"),null,Geometry.Parse("M-100 820 C330 660 665 910 1070 660 C1390 480 1550 625 1700 690 L1700 950 H-100 Z"));
-  dc.DrawGeometry(null,new Pen(Art.B("96E6FFF3"),2),Geometry.Parse("M-100 510 C350 260 680 635 1030 390 C1320 190 1510 280 1700 410"));
-  dc.DrawGeometry(null,new Pen(Art.B("71DAFFF5"),1.5),Geometry.Parse("M-100 680 C300 440 650 735 1060 510 C1380 340 1500 430 1700 540"));
-  dc.DrawGeometry(null,new Pen(Art.B("3FD5FFF7"),1.5),Geometry.Parse("M-100 820 C330 660 665 910 1070 660 C1390 480 1550 625 1700 690"));
-  break;
-            }
+    internal static ImageSource Preview(int i){
+        if(previews[i]!=null)return previews[i];
+        using(var source=Original(i)){
+            var im=new System.Windows.Media.Imaging.BitmapImage();
+            im.BeginInit();im.CacheOption=System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            im.DecodePixelWidth=480;im.StreamSource=source;im.EndInit();im.Freeze();
+            return previews[i]=im;
         }
-        drawing.Freeze();var image=new DrawingImage(drawing);image.Freeze();return image;
     }
     static string DirectoryPath(){
 #if CHECK
@@ -322,14 +251,21 @@ case 5:
         if(!SetWallpaper(20,0,path,3))throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
     }
     internal static void Select(int index,int width,int height){
-        double scale=Math.Min(1,Math.Min(3840.0/Math.Max(1,width),2160.0/Math.Max(1,height)));
-        width=Math.Max(1,(int)(width*scale));height=Math.Max(1,(int)(height*scale));
-        var path=System.IO.Path.Combine(DirectoryPath(),"kaplya-"+index+"-"+width+"x"+height+".jpg");
-        if(!System.IO.File.Exists(path)){
-            var visual=new DrawingVisual();
-            using(var dc=visual.RenderOpen())dc.DrawImage(Preview(index),new Rect(0,0,width,height));
-            var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
-            bitmap.Render(visual);SaveJpeg(bitmap,path);
+        double aspect=(double)Math.Max(1,width)/Math.Max(1,height);
+        var path=System.IO.Path.Combine(DirectoryPath(),"mood-"+Moods[index]+"-"+width+"x"+height+".jpg");
+        using(var source=Original(index)){
+            var frame=System.Windows.Media.Imaging.BitmapFrame.Create(source,System.Windows.Media.Imaging.BitmapCreateOptions.None,System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            int w=frame.PixelWidth,h=frame.PixelHeight;
+            int cw=Math.Max(1,Math.Min(w,(int)Math.Round(h*aspect))),ch=Math.Max(1,Math.Min(h,(int)Math.Round(w/aspect)));
+            string tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try{
+                if(cw==w&&ch==h){
+                    source.Position=0;
+                    using(var dest=System.IO.File.Open(tmp,System.IO.FileMode.CreateNew))source.CopyTo(dest);
+                }else SaveJpeg(new System.Windows.Media.Imaging.CroppedBitmap(frame,new Int32Rect((w-cw)/2,(h-ch)/2,cw,ch)),tmp);
+                if(System.IO.File.Exists(path))System.IO.File.Replace(tmp,path,null);
+                else System.IO.File.Move(tmp,path);
+            }finally{if(System.IO.File.Exists(tmp))System.IO.File.Delete(tmp);}
         }
         Apply(path,true);
     }
@@ -383,7 +319,7 @@ partial class Dock {
                 Background=new ImageBrush(KaplyaWallpapers.Preview(k)){Stretch=Stretch.UniformToFill},BorderBrush=Art.B("70D8F8FF"),BorderThickness=new Thickness(1)};
             box.Children.Add(border);
             var name=Art.Txt(Art.L(KaplyaWallpapers.Names[k]),13,"FFFFFF",true);name.Margin=new Thickness(7,3,3,0);box.Children.Add(name);
-            var mood=Art.Txt(Art.L(KaplyaWallpapers.Moods[k]),10,"C6DFEE");mood.Margin=new Thickness(7,0,3,2);box.Children.Add(mood);
+            var mood=Art.Txt((Art.English?"Mood collection":"Коллекция настроений")+"  ·  4K",10,"C6DFEE");mood.Margin=new Thickness(7,0,3,2);box.Children.Add(mood);
             var button=Art.Btn(box,Art.L(KaplyaWallpapers.Names[k]),184,134,()=>apply(()=>{
                 var bounds=Forms.Screen.PrimaryScreen.Bounds;KaplyaWallpapers.Select(k,bounds.Width,bounds.Height);
             },Art.L("Установлен фон «")+Art.L(KaplyaWallpapers.Names[k])+"»."),pref.Motion);
